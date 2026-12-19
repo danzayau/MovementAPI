@@ -37,9 +37,26 @@
 	speed due to no stamina loss.
 
 	Edgebug
-	When the player lands on the edge of a block and slides off it within the same tick.
-	The floor contact removes their downward velocity, but they stay airborne, keeping
-	their speed and taking no fall damage.
+	When the player falls onto the very edge of a block and slides off it within the same
+	tick, before the ground check runs. The floor contact clips their vertical velocity
+	(all of it on a flat floor, most of it on a slope), but they start and end the tick
+	airborne, keeping horizontal speed and taking no fall damage.
+
+	Pixelsurf
+	When the player stays suspended on the seam between two flush wall brushes. The engine
+	keeps clipping them against the top plane of the lower brush each tick, letting them
+	hang on the wall and slide along it with no floor beneath. Requires being within
+	0.03125 units above the seam while pressed against the wall.
+
+	Texturebug
+	When the player falls past the bottom edge of a box brush while hugging its side.
+	The engine clips them against the brush's top plane instead of the side they
+	actually crossed, zeroing vertical velocity mid-air for that tick.
+
+	Headbounce
+	When the player rises into the seam between two flush wall brushes while pressed
+	against the wall. The engine clips them against the bottom plane of the upper brush,
+	stopping their rise for that tick as if under a ceiling. A plain head hit doesn't count.
 
 	Distbug
 	Landing behavior varies depending on whether the player lands close to the edge of a 
@@ -115,6 +132,7 @@ forward void Movement_OnPlayerJump(int client, bool jumpbug);
 
 /**
  * Called when a player edgebugs. Not called for bots.
+ * Pixelsurfs and texturebugs call their own forward instead.
  * Setting velocity when this is called may not be effective.
  *
  * @param client		Client index.
@@ -122,6 +140,36 @@ forward void Movement_OnPlayerJump(int client, bool jumpbug);
  * @param velocity		Player velocity before edgebug.
  */
 forward void Movement_OnPlayerEdgebug(int client, float origin[3], float velocity[3]);
+
+/**
+ * Called when a player pixelsurfs, every tick they stay on the seam. Not called for bots.
+ * Setting velocity when this is called may not be effective.
+ *
+ * @param client		Client index.
+ * @param origin		Player origin before pixelsurf.
+ * @param velocity		Player velocity before pixelsurf.
+ */
+forward void Movement_OnPlayerPixelsurf(int client, float origin[3], float velocity[3]);
+
+/**
+ * Called when a player texturebugs. Not called for bots.
+ * Setting velocity when this is called may not be effective.
+ *
+ * @param client		Client index.
+ * @param origin		Player origin before texturebug.
+ * @param velocity		Player velocity before texturebug.
+ */
+forward void Movement_OnPlayerTexturebug(int client, float origin[3], float velocity[3]);
+
+/**
+ * Called when a player headbounces. Not called for bots.
+ * Setting velocity when this is called may not be effective.
+ *
+ * @param client		Client index.
+ * @param origin		Player origin before headbounce.
+ * @param velocity		Player velocity before headbounce.
+ */
+forward void Movement_OnPlayerHeadbounce(int client, float origin[3], float velocity[3]);
 
 /**
  * Called before PlayerMove movement function is called.
@@ -540,6 +588,10 @@ native void Movement_SetLandingOrigin(int client, float origin[3]);
  */
 native void Movement_SetLandingVelocity(int client, float velocity[3]);
 
+/**
+ * Largest number of collisions MovementAPI stores per tick.
+ * An index below the reported count is always safe to pass to the accessors below.
+ */
 #define MOVEMENT_MAX_COLLISIONS 4
 
 /**

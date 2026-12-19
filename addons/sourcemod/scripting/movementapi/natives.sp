@@ -199,14 +199,15 @@ public int Native_SetLandingVelocity(Handle plugin, int numParams)
 
 public int Native_GetCollisionCount(Handle plugin, int numParams)
 {
-	return gI_CollisionCount[GetNativeCell(1)];
+	int count = gI_CollisionCount[GetNativeCell(1)];
+	return count < MAX_REPORTED_COLLISIONS ? count : MAX_REPORTED_COLLISIONS;
 }
 
 static bool ValidCollisionIndex(int client, int num)
 {
-	if (num < 0 || num >= MAX_BUMPS)
+	if (num < 0 || num >= MAX_REPORTED_COLLISIONS)
 	{
-		ThrowNativeError(SP_ERROR_NATIVE, "Collision index %d out of range, must be 0 to %d.", num, MAX_BUMPS - 1);
+		ThrowNativeError(SP_ERROR_NATIVE, "Collision index %d out of range, must be 0 to %d.", num, MAX_REPORTED_COLLISIONS - 1);
 		return false;
 	}
 	if (num >= gI_CollisionCount[client])

@@ -1,4 +1,14 @@
 #define NON_JUMP_VELOCITY     140.0
+// TryPlayerMove rounds fractions below this to 0.
+#define FRACTION_ZERO         0.0001
+
+#define CLIP_NONE             0
+#define CLIP_EDGEBUG          1
+#define CLIP_PIXELSURF        2
+#define CLIP_TEXTUREBUG       3
+#define CLIP_HEADBOUNCE       4
+
+#define WL_WAIST              2
 
 static DynamicDetour H_OnPlayerMove;
 static DynamicDetour H_OnDuck;
@@ -10,26 +20,27 @@ static DynamicDetour H_OnWalkMove;
 static DynamicDetour H_OnCategorizePosition;
 static DynamicDetour H_OnTryPlayerMove;
 static DynamicHook H_OnTracePlayerBBox;
-static bool gB_TraceHookAvailable;
-static bool gB_TraceHookAttempted;
-static bool gB_TraceHookFired;
-static Address moveHelperAddr;
+static bool gB_TraceHookAttached;
 static bool gB_TryPlayerMoveThisTick[MAXPLAYERS + 1];
 
 // trace_t offsets
 #define TRACE_STARTPOS   0
 #define TRACE_ENDPOS     12
 #define TRACE_NORMAL     24
+#define TRACE_DIST       36
 #define TRACE_FRACTION   44
 #define TRACE_ALLSOLID   54
 
 static bool gB_InTryPlayerMove[MAXPLAYERS + 1];
 static bool gB_SeededFirstTrace[MAXPLAYERS + 1];
 static float gF_SeedFirstDest[MAXPLAYERS + 1][3];
+static float gF_TraceDist[MAXPLAYERS + 1][MAX_BUMPS];
+static float gF_TraceFraction[MAXPLAYERS + 1][MAX_BUMPS];
 
-static bool gB_PendingEdgebug[MAXPLAYERS + 1];
-static float gF_PendingEdgebugOrigin[MAXPLAYERS + 1][3];
-static float gF_PendingEdgebugVelocity[MAXPLAYERS + 1][3];
+static int gI_PendingClip[MAXPLAYERS + 1];
+static int gI_PendingClipCmdnum[MAXPLAYERS + 1];
+static float gF_PendingClipOrigin[MAXPLAYERS + 1][3];
+static float gF_PendingClipVelocity[MAXPLAYERS + 1][3];
 
 float gF_Origin[MAXPLAYERS + 1][3];
 float gF_Velocity[MAXPLAYERS + 1][3];
@@ -57,11 +68,11 @@ float gF_PostAAVelocity[MAXPLAYERS + 1][3];
 bool gB_OldWalkMoved[MAXPLAYERS + 1];
 
 int gI_CollisionCount[MAXPLAYERS + 1];
-static int gI_PreMoveTouchCount[MAXPLAYERS + 1];
 
 float gF_TraceStartOrigin[MAXPLAYERS + 1][MAX_BUMPS][3];
 float gF_TraceEndOrigin[MAXPLAYERS + 1][MAX_BUMPS][3];
 float gF_TraceNormal[MAXPLAYERS + 1][MAX_BUMPS][3];
+
 
 void HookGameMovementFunctions()
 {
@@ -74,18 +85,11 @@ void HookGameMovementFunctions()
 	HookGameMovementFunction(H_OnPlayerMove, "CCSGameMovement::PlayerMove", DHooks_OnPlayerMove_Pre, DHooks_OnPlayerMove_Post);
 	HookGameMovementFunction(H_OnCategorizePosition, "CGameMovement::CategorizePosition", DHooks_OnCategorizePosition_Pre, DHooks_OnCategorizePosition_Post);
 	HookGameMovementFunction(H_OnTryPlayerMove, "CGameMovement::TryPlayerMove", DHooks_OnTryPlayerMove_Pre, DHooks_OnTryPlayerMove_Post);
-	
-	moveHelperAddr = GameConfGetAddress(gH_GameData, "sm_pSingleton");
-	if (!moveHelperAddr)
-	{
-		LogError("Failed to find IMoveHelper::sm_pSingleton, the touch list fallback is disabled.");
-	}
 
 	H_OnTracePlayerBBox = DynamicHook.FromConf(gH_GameData, "CGameMovement::TracePlayerBBox");
-	gB_TraceHookAvailable = H_OnTracePlayerBBox != null;
-	if (!gB_TraceHookAvailable)
+	if (!H_OnTracePlayerBBox)
 	{
-		LogError("CGameMovement::TracePlayerBBox unavailable, using the MoveHelper touch list instead.");
+		SetFailState("Failed to find CGameMovement::TracePlayerBBox config");
 	}
 }
 
@@ -457,7 +461,7 @@ public MRESReturn DHooks_OnPlayerMove_Pre(Address pThis)
 	gB_TakeoffFromLadder[client] = false;
 	gB_TryPlayerMoveThisTick[client] = false;
 	gI_CollisionCount[client] = 0;
-	gB_PendingEdgebug[client] = false;
+	gI_PendingClip[client] = CLIP_NONE;
 
 	Action result = UpdateMoveData(pThis, client, Call_OnPlayerMovePre);
 
@@ -520,13 +524,20 @@ public MRESReturn DHooks_OnCategorizePosition_Post(Address pThis)
 	}
 	bool ground = Movement_GetOnGround(client);
 
-	if (gB_PendingEdgebug[client])
+	// Only a tick that ends in the air counts.
+	if (gI_PendingClip[client] != CLIP_NONE)
 	{
-		gB_PendingEdgebug[client] = false;
-		if (!ground)
+		if (!ground && gI_PendingClipCmdnum[client] == gI_Cmdnum[client])
 		{
-			Call_OnPlayerEdgebug(client, gF_PendingEdgebugOrigin[client], gF_PendingEdgebugVelocity[client]);
+			switch (gI_PendingClip[client])
+			{
+				case CLIP_EDGEBUG: Call_OnPlayerEdgebug(client, gF_PendingClipOrigin[client], gF_PendingClipVelocity[client]);
+				case CLIP_PIXELSURF: Call_OnPlayerPixelsurf(client, gF_PendingClipOrigin[client], gF_PendingClipVelocity[client]);
+				case CLIP_TEXTUREBUG: Call_OnPlayerTexturebug(client, gF_PendingClipOrigin[client], gF_PendingClipVelocity[client]);
+				case CLIP_HEADBOUNCE: Call_OnPlayerHeadbounce(client, gF_PendingClipOrigin[client], gF_PendingClipVelocity[client]);
+			}
 		}
+		gI_PendingClip[client] = CLIP_NONE;
 	}
 
 	// Ground state changed!
@@ -595,30 +606,26 @@ public MRESReturn DHooks_OnTryPlayerMove_Pre(Address pThis, DHookReturn hReturn,
 		return MRES_Ignored;
 	}
 	Action result = UpdateMoveData(pThis, client, Call_OnTryPlayerMovePre);
-	
+
 	for (int i = 0; i < MAX_BUMPS; i++)
 	{
 		gF_TraceStartOrigin[client][i] = NULL_VECTOR;
 		gF_TraceEndOrigin[client][i] = NULL_VECTOR;
 		gF_TraceNormal[client][i] = NULL_VECTOR;
+		gF_TraceDist[client][i] = 0.0;
+		gF_TraceFraction[client][i] = 0.0;
 	}
 	gI_CollisionCount[client] = 0;
-	gI_PreMoveTouchCount[client] = GetTouchListCount();
 	gB_InTryPlayerMove[client] = true;
 	gB_SeededFirstTrace[client] = false;
 
-	// CGameMovement is a singleton, hook it once. HookRaw can throw, so never retry.
-	if (gB_TraceHookAvailable && !gB_TraceHookAttempted)
+	// CGameMovement is a singleton, first seen here: hook it once.
+	if (!gB_TraceHookAttached)
 	{
-		gB_TraceHookAttempted = true;
-		gB_TraceHookAvailable = false;
+		gB_TraceHookAttached = true;
 		if (H_OnTracePlayerBBox.HookRaw(Hook_Post, pThis, DHooks_OnTracePlayerBBox_Post) == INVALID_HOOK_ID)
 		{
-			LogError("Failed to hook CGameMovement::TracePlayerBBox, using the MoveHelper touch list instead.");
-		}
-		else
-		{
-			gB_TraceHookAvailable = true;
+			SetFailState("Failed to hook CGameMovement::TracePlayerBBox");
 		}
 	}
 
@@ -633,6 +640,8 @@ public MRESReturn DHooks_OnTryPlayerMove_Pre(Address pThis, DHookReturn hReturn,
 			DHookGetParamObjectPtrVarVector(hParams, 2, TRACE_STARTPOS, ObjectValueType_Vector, gF_TraceStartOrigin[client][0]);
 			DHookGetParamObjectPtrVarVector(hParams, 2, TRACE_ENDPOS, ObjectValueType_Vector, gF_TraceEndOrigin[client][0]);
 			DHookGetParamObjectPtrVarVector(hParams, 2, TRACE_NORMAL, ObjectValueType_Vector, gF_TraceNormal[client][0]);
+			gF_TraceDist[client][0] = DHookGetParamObjectPtrVar(hParams, 2, TRACE_DIST, ObjectValueType_Float);
+			gF_TraceFraction[client][0] = fraction;
 			gI_CollisionCount[client] = 1;
 			gB_SeededFirstTrace[client] = true;
 			DHookGetParamVector(hParams, 1, gF_SeedFirstDest[client]);
@@ -654,6 +663,7 @@ static bool VectorsNearEqual(const float a[3], const float b[3])
 	return FloatAbs(a[0] - b[0]) < 0.001 && FloatAbs(a[1] - b[1]) < 0.001 && FloatAbs(a[2] - b[2]) < 0.001;
 }
 
+// Records every blocking bump trace of the current TryPlayerMove call.
 public MRESReturn DHooks_OnTracePlayerBBox_Post(Address pThis, DHookParam hParams)
 {
 	int client = GetClientFromGameMovementAddress(pThis);
@@ -661,8 +671,6 @@ public MRESReturn DHooks_OnTracePlayerBBox_Post(Address pThis, DHookParam hParam
 	{
 		return MRES_Ignored;
 	}
-	gB_TraceHookFired = true;
-
 	float start[3], end[3];
 	DHookGetParamVector(hParams, 1, start);
 	DHookGetParamVector(hParams, 2, end);
@@ -697,49 +705,13 @@ public MRESReturn DHooks_OnTracePlayerBBox_Post(Address pThis, DHookParam hParam
 	DHookGetParamObjectPtrVarVector(hParams, 5, TRACE_STARTPOS, ObjectValueType_Vector, gF_TraceStartOrigin[client][idx]);
 	DHookGetParamObjectPtrVarVector(hParams, 5, TRACE_ENDPOS, ObjectValueType_Vector, gF_TraceEndOrigin[client][idx]);
 	DHookGetParamObjectPtrVarVector(hParams, 5, TRACE_NORMAL, ObjectValueType_Vector, gF_TraceNormal[client][idx]);
+	gF_TraceDist[client][idx] = DHookGetParamObjectPtrVar(hParams, 5, TRACE_DIST, ObjectValueType_Float);
+	gF_TraceFraction[client][idx] = fraction;
 	if (idx == gI_CollisionCount[client])
 	{
 		gI_CollisionCount[client] = idx + 1;
 	}
 	return MRES_Ignored;
-}
-
-static int GetTouchListCount()
-{
-	if (!moveHelperAddr)
-	{
-		return 0;
-	}
-	return LoadFromAddress(moveHelperAddr + view_as<Address>(8) + view_as<Address>(12), NumberType_Int32);
-}
-
-// The touch list is only reset once per tick, so earlier entries are from a previous TryPlayerMove.
-static void ReadTouchListCollisions(int client)
-{
-	int first = gI_PreMoveTouchCount[client];
-	int touchCount = GetTouchListCount() - first;
-	if (touchCount > MAX_BUMPS)
-	{
-		touchCount = MAX_BUMPS;
-	}
-	else if (touchCount < 0)
-	{
-		touchCount = 0;
-	}
-	if (touchCount == 0)
-	{
-		return;
-	}
-
-	Address elements = LoadFromAddress(moveHelperAddr + view_as<Address>(8) + view_as<Address>(16), NumberType_Int32);
-	for (int i = 0; i < touchCount; i++)
-	{
-		Trace trace = Trace(elements + view_as<Address>((first + i) * 96) + view_as<Address>(12));
-		trace.startpos.ToArray(gF_TraceStartOrigin[client][i]);
-		trace.endpos.ToArray(gF_TraceEndOrigin[client][i]);
-		trace.plane.normal.ToArray(gF_TraceNormal[client][i]);
-	}
-	gI_CollisionCount[client] = touchCount;
 }
 
 public MRESReturn DHooks_OnTryPlayerMove_Post(Address pThis, DHookReturn hReturn, DHookParam hParams)
@@ -757,30 +729,21 @@ public MRESReturn DHooks_OnTryPlayerMove_Post(Address pThis, DHookReturn hReturn
 
 	gB_TryPlayerMoveThisTick[client] = true;
 
-	// Use the touch list until the hook is seen working.
-	if (!gB_TraceHookFired && gI_CollisionCount[client] == 0)
+	// Started in the air: walking on ground keeps FL_ONGROUND set.
+	if ((GetEntityFlags(client) & FL_ONGROUND) == 0 && Movement_GetMovetype(client) == MOVETYPE_WALK)
 	{
-		ReadTouchListCollisions(client);
-	}
-
-	// Edgebug detection, confirmed in CategorizePosition.
-	// Note: Origin and velocity are not updated yet.
-	if (!(GetEntityFlags(client) & FL_ONGROUND) && gF_Velocity[client][2] < 0.0)
-	{
-		static ConVar sv_walkable_normal;
-		if (sv_walkable_normal == INVALID_HANDLE)
+		int clip = ClassifyAirClip(client);
+		// WaterMove's clips are swimming, but a head bounce happens in water too (collisions 6.4, 6.5).
+		if (clip != CLIP_HEADBOUNCE && GetEntProp(client, Prop_Data, "m_nWaterLevel") >= WL_WAIST)
 		{
-			sv_walkable_normal = FindConVar("sv_walkable_normal");
+			clip = CLIP_NONE;
 		}
-		for (int i = 0; i < gI_CollisionCount[client]; i++)
+		if (clip != CLIP_NONE)
 		{
-			if (gF_TraceNormal[client][i][2] > sv_walkable_normal.FloatValue)
-			{
-				gB_PendingEdgebug[client] = true;
-				gF_PendingEdgebugOrigin[client] = gF_Origin[client];
-				gF_PendingEdgebugVelocity[client] = gF_Velocity[client];
-				break;
-			}
+			gI_PendingClip[client] = clip;
+			gI_PendingClipCmdnum[client] = gI_Cmdnum[client];
+			gF_PendingClipOrigin[client] = gF_Origin[client];
+			gF_PendingClipVelocity[client] = gF_Velocity[client];
 		}
 	}
 
@@ -795,6 +758,89 @@ public MRESReturn DHooks_OnTryPlayerMove_Post(Address pThis, DHookReturn hReturn
 	}
 }
 
+// Reads what the move's traces reported, so it needs no map data and agrees with the engine's own test order.
+// A floor (the engine's sv_walkable_normal) clipped in the air is one of:
+// - texturebug: the plane is above where its bump started, a box top misreported from below.
+// - pixelsurf: hit at fraction 0, then a wall at fraction 0, so the hull hovers beside the seam.
+// - edgebug: any other, while falling.
+// A ceiling hit at fraction 0 while rising, then a wall at fraction 0, is a head bounce.
+static int ClassifyAirClip(int client)
+{
+	float walkableZ = GetWalkableNormalZ();
+	int floor = -1, ceiling = -1;
+	for (int i = 0; i < gI_CollisionCount[client]; i++)
+	{
+		if (gF_TraceNormal[client][i][2] > walkableZ)
+		{
+			floor = i;
+			break;
+		}
+		if (ceiling < 0 && gF_TraceNormal[client][i][2] < -walkableZ)
+		{
+			ceiling = i;
+		}
+	}
+	if (floor < 0)
+	{
+		return ceiling >= 0 && gF_Velocity[client][2] > 0.0 && WallAtZeroAfter(client, ceiling, walkableZ)
+			&& !CeilingOverHull(client) ? CLIP_HEADBOUNCE : CLIP_NONE;
+	}
+	// plane.dist is a height only on a +Z plane.
+	if (gF_TraceNormal[client][floor][2] >= 0.9999
+		&& gF_TraceDist[client][floor] > gF_TraceStartOrigin[client][floor][2] + 0.001)
+	{
+		return CLIP_TEXTUREBUG;
+	}
+	if (WallAtZeroAfter(client, floor, walkableZ))
+	{
+		return CLIP_PIXELSURF;
+	}
+	return gF_Velocity[client][2] < 0.0 ? CLIP_EDGEBUG : CLIP_NONE;
+}
+
+// A head bounce's ceiling is the upper brush beside the hull, so a rise straight up from the start is clear.
+// Under a real ceiling, pressed into a wall, the traces match a head bounce, but this rise is blocked.
+static bool CeilingOverHull(int client)
+{
+	// m_vecMaxs lags a duck until PostThink.
+	float mins[3] = { -16.0, -16.0, 0.0 }, maxs[3] = { 16.0, 16.0, 72.0 }, end[3];
+	if (GetEntProp(client, Prop_Send, "m_bDucked"))
+	{
+		maxs[2] = 54.0;
+	}
+	end = gF_Origin[client];
+	end[2] += 2.0;
+	TR_TraceHullFilter(gF_Origin[client], end, mins, maxs, MASK_PLAYERSOLID, TraceEntityFilterPlayers, client);
+	return TR_DidHit();
+}
+
+// The hit at index was at fraction 0, and so was a later wall hit: the hull is held at a seam.
+static bool WallAtZeroAfter(int client, int index, float walkableZ)
+{
+	if (gF_TraceFraction[client][index] >= FRACTION_ZERO)
+	{
+		return false;
+	}
+	for (int i = index + 1; i < gI_CollisionCount[client]; i++)
+	{
+		if (FloatAbs(gF_TraceNormal[client][i][2]) <= walkableZ && gF_TraceFraction[client][i] < FRACTION_ZERO)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+static float GetWalkableNormalZ()
+{
+	static ConVar sv_walkable_normal;
+	if (sv_walkable_normal == null)
+	{
+		sv_walkable_normal = FindConVar("sv_walkable_normal");
+	}
+	return sv_walkable_normal == null ? 0.7 : sv_walkable_normal.FloatValue;
+}
+
 static float GetStandableNormalZ()
 {
 	static ConVar sv_standable_normal;
@@ -805,6 +851,9 @@ static float GetStandableNormalZ()
 	return sv_standable_normal.FloatValue;
 }
 
+// CategorizePosition's grounding trace: full hull 2u down, standable planes only.
+// A steep hit retries the corner sub-boxes (TracePlayerBBoxForGround),
+// but groundPos stays the main trace endpos, which is the engine's overwriteEndpos behavior.
 static bool TraceGroundParity(int client, const float origin[3], float groundPos[3])
 {
 	float standableZ = GetStandableNormalZ();
@@ -926,6 +975,7 @@ static void NobugLandingOrigin(int client, float landingOrigin[3])
 	ScaleVector(scaledVelocity, GetTickInterval());
 	AddVectors(origin, scaledVelocity, firstTraceEndpoint);
 
+	// Foot-level plate, not the full hull.
 	float mins[3] = {-16.0, -16.0, 0.0};
 	float maxs[3] = {16.0, 16.0, 0.0};
 	TR_TraceHullFilter(origin, firstTraceEndpoint, mins, maxs, MASK_PLAYERSOLID, TraceEntityFilterPlayers, client);
