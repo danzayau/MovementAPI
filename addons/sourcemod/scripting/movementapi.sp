@@ -41,6 +41,8 @@ bool gB_TurningLeft[MAXPLAYERS + 1];
 float gF_OldOrigin[MAXPLAYERS + 1][3];
 float gF_OldVelocity[MAXPLAYERS + 1][3];
 float gF_OldEyeAngles[MAXPLAYERS + 1][3];
+// Lost commands skip or repeat cmdnums, so this isn't always gI_Cmdnum - 1.
+int gI_OldCmdnum[MAXPLAYERS + 1];
 bool gB_OldOnGround[MAXPLAYERS + 1];
 bool gB_OldDucking[MAXPLAYERS + 1];
 MoveType gMT_OldMovetype[MAXPLAYERS + 1];
@@ -102,6 +104,7 @@ public void OnPlayerPostThinkPost(int client)
 
 	Movement_GetOrigin(client, gF_OldOrigin[client]);
 	Movement_GetVelocity(client, gF_OldVelocity[client]);
+	gI_OldCmdnum[client] = gI_Cmdnum[client];
 	gB_OldOnGround[client] = Movement_GetOnGround(client);
 	gB_OldDucking[client] = gB_Ducking[client];
 	gMT_OldMovetype[client] = Movement_GetMovetype(client);
@@ -171,6 +174,7 @@ static void ResetClientData(int client)
 	gF_OldOrigin[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
 	gF_OldVelocity[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
 	gF_OldEyeAngles[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
+	gI_OldCmdnum[client] = 0;
 	gB_OldOnGround[client] = false;
 	gB_OldDucking[client] = false;
 	gMT_OldMovetype[client] = MOVETYPE_WALK;
