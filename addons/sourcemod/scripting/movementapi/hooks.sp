@@ -282,11 +282,13 @@ public MRESReturn DHooks_OnJump_Pre(Address pThis, DHookParam hParams)
 
 	// HitPerf must be modified here so plugins can know if player hits a perf or not.
 	// Not a perf if last movetype was ladder, because jumping works differently on ladders.
-	if (gMT_OldMovetype[client] != MOVETYPE_LADDER) 
+	// Paused and noclipping players never run WalkMove, so any jump would look like a perf.
+	if (gMT_OldMovetype[client] == MOVETYPE_WALK)
 	{
 		// If you walked on the last tick then clearly it's not going to be a perf.
 		// Can't perf if you don't jump.
-		gB_HitPerf[client] = !gB_OldWalkMoved[client];
+		// Swimming along the floor isn't walking either, so the landing has to be recent too.
+		gB_HitPerf[client] = !gB_OldWalkMoved[client] && gI_LandingCmdNum[client] >= gI_OldCmdnum[client];
 	}
 	else
 	{
