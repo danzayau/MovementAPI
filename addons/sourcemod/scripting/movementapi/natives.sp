@@ -293,6 +293,7 @@ static void LoadState(int client, const any state[MOVEMENT_STATE_SIZE])
 	gB_OldOnGround[client] = state[i++];
 	gB_OldDucking[client] = state[i++];
 	gMT_OldMovetype[client] = state[i++];
+	gMT_ReportedMovetype[client] = gMT_OldMovetype[client];
 	gB_OldWalkMoved[client] = state[i++];
 	gB_Ducking[client] = state[i++];
 	gB_Duckbugged[client] = state[i++];

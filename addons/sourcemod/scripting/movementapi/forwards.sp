@@ -98,13 +98,15 @@ void Call_OnStopTouchGround(int client, bool jumped, bool ladderJump, bool jumpb
 }
 
 
-void Call_OnChangeMovetype(int client, MoveType oldMovetype, MoveType newMovetype)
+void Call_OnChangeMovetype(int client, MoveType newMovetype)
 {
 	Call_StartForward(H_OnChangeMovetype);
 	Call_PushCell(client);
-	Call_PushCell(oldMovetype);
+	Call_PushCell(gMT_ReportedMovetype[client]);
 	Call_PushCell(newMovetype);
 	Call_Finish();
+
+	gMT_ReportedMovetype[client] = newMovetype;
 }
 
 void Call_OnPlayerJump(int client, bool jumpbug)

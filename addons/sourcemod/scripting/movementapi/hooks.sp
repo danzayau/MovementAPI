@@ -35,6 +35,7 @@ float gF_Origin[MAXPLAYERS + 1][3];
 float gF_Velocity[MAXPLAYERS + 1][3];
 
 bool gB_ProcessingLadderMove[MAXPLAYERS + 1];
+static MoveType gMT_PreLadderMoveType[MAXPLAYERS + 1];
 float gF_PreLadderMoveVelocity[MAXPLAYERS + 1][3];
 bool gB_TakeoffFromLadder[MAXPLAYERS + 1];
 float gF_TakeoffLadderNormal[MAXPLAYERS + 1][3];
@@ -170,6 +171,7 @@ public MRESReturn DHooks_OnLadderMove_Pre(Address pThis)
 
 	gB_ProcessingLadderMove[client] = true;
 	GameMove_GetVelocity(pThis, gF_PreLadderMoveVelocity[client]);
+	gMT_PreLadderMoveType[client] = Movement_GetMovetype(client);
 
 	if (result != Plugin_Continue)
 	{
@@ -201,28 +203,28 @@ public MRESReturn DHooks_OnLadderMove_Post(Address pThis, DHookReturn hReturn)
 	if (!returnValue && Movement_GetMovetype(client) == MOVETYPE_LADDER)
 	{
 		RecordLadderTakeoff(client);
-		Call_OnChangeMovetype(client, MOVETYPE_LADDER, MOVETYPE_WALK);
+		// Another plugin can put the player on the ladder after our OnPlayerRunCmd.
+		gMT_ReportedMovetype[client] = MOVETYPE_LADDER;
+		Call_OnChangeMovetype(client, MOVETYPE_WALK);
 	}
-	else if (returnValue && gMT_OldMovetype[client] != MOVETYPE_LADDER)
+	else if (returnValue && gMT_ReportedMovetype[client] != MOVETYPE_LADDER && Movement_GetMovetype(client) == MOVETYPE_LADDER)
 	{
-		if (Movement_GetMovetype(client) == MOVETYPE_LADDER)
-		{
-			gF_LandingOrigin[client] = gF_PostLadderMoveOrigin[client];
-			// We don't really care about nobug origin when player lands on ladder.
-			gF_NobugLandingOrigin[client] = gF_LandingOrigin[client];
-			gF_LandingVelocity[client] = gF_PreLadderMoveVelocity[client];
-			gI_LandingCmdNum[client] = gI_Cmdnum[client];
-			gI_LandingTick[client] = gI_TickCount[client];
-			Call_OnChangeMovetype(client, MOVETYPE_WALK, MOVETYPE_LADDER);
-		}
+		gF_LandingOrigin[client] = gF_PostLadderMoveOrigin[client];
+		// We don't really care about nobug origin when player lands on ladder.
+		gF_NobugLandingOrigin[client] = gF_LandingOrigin[client];
+		gF_LandingVelocity[client] = gF_PreLadderMoveVelocity[client];
+		gI_LandingCmdNum[client] = gI_Cmdnum[client];
+		gI_LandingTick[client] = gI_TickCount[client];
+		Call_OnChangeMovetype(client, MOVETYPE_LADDER);
 	}
-	else if (returnValue && gMT_OldMovetype[client] == MOVETYPE_LADDER
+	else if (returnValue && gMT_PreLadderMoveType[client] == MOVETYPE_LADDER
 		&& Movement_GetMovetype(client) == MOVETYPE_WALK)
 	{
 		// Jumping away from the ladder.
 		gB_TakeoffFromLadder[client] = true;
 		RecordLadderTakeoff(client);
-		Call_OnChangeMovetype(client, MOVETYPE_LADDER, MOVETYPE_WALK);
+		gMT_ReportedMovetype[client] = MOVETYPE_LADDER;
+		Call_OnChangeMovetype(client, MOVETYPE_WALK);
 	}
 	Action result = UpdateMoveData(pThis, client, Call_OnLadderMovePost);
 	if (result != Plugin_Continue)
