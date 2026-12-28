@@ -46,9 +46,9 @@ bool gB_OldDucking[MAXPLAYERS + 1];
 MoveType gMT_OldMovetype[MAXPLAYERS + 1];
 
 #include "movementapi/stocks.sp"
+#include "movementapi/forwards.sp"
 #include "movementapi/hooks.sp"
 #include "movementapi/natives.sp"
-#include "movementapi/forwards.sp"
 
 public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max)
 {
@@ -229,13 +229,7 @@ static void CheckNoclip(int client)
 		}
 		else // Leaving noclip
 		{
-			gF_TakeoffOrigin[client] = origin;
-			gF_TakeoffVelocity[client] = velocity;
-			gI_TakeoffTick[client] = gI_TickCount[client];
-			gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
-			gB_HitPerf[client] = false;
-			gB_Jumped[client] = false;
-			gF_TakeoffLadderNormal[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
+			RecordTakeoff(client, origin, velocity, false);
 		}
 		Call_OnChangeMovetype(client, gMT_OldMovetype[client], movetype);
 	}
@@ -247,13 +241,32 @@ static void CheckGround(int client)
 	// The player can't touch the ground outside of movement processing, no need to check for that.
 	if (gB_OldOnGround[client] && !Movement_GetOnGround(client))
 	{
-		Movement_GetOrigin(client, gF_TakeoffOrigin[client]);
-		Movement_GetVelocity(client, gF_TakeoffVelocity[client]);
-		gI_TakeoffTick[client] = gI_TickCount[client];
-		gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
-		gB_HitPerf[client] = false;
-		gB_Jumped[client] = false;
-		gF_TakeoffLadderNormal[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
+		float origin[3], velocity[3];
+		Movement_GetOrigin(client, origin);
+		Movement_GetVelocity(client, velocity);
+		RecordTakeoff(client, origin, velocity, false);
 		Call_OnStopTouchGround(client, false, false, false);
+	}
+}
+
+void RecordTakeoff(int client, const float origin[3], const float velocity[3], bool fromLadder, bool jumped = false)
+{
+	gF_TakeoffOrigin[client] = origin;
+	gF_TakeoffVelocity[client] = velocity;
+	gI_TakeoffTick[client] = gI_TickCount[client];
+	gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
+	// OnJump sets these itself before the takeoff.
+	if (!jumped)
+	{
+		gB_Jumped[client] = false;
+		gB_HitPerf[client] = false;
+	}
+	if (fromLadder)
+	{
+		GetEntPropVector(client, Prop_Send, "m_vecLadderNormal", gF_TakeoffLadderNormal[client]);
+	}
+	else
+	{
+		gF_TakeoffLadderNormal[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
 	}
 }

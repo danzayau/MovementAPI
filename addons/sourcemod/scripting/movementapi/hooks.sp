@@ -89,12 +89,12 @@ void HookGameMovementFunctions()
 	}
 }
 
-Action UpdateMoveData(Address pThis, int client, Function func)
+static Action UpdateMoveData(Address pThis, int client, Handle fwd)
 {
 	GameMove_GetOrigin(pThis, gF_Origin[client]);
 	GameMove_GetVelocity(pThis, gF_Velocity[client]);
 	Action result;
-	Call_StartFunction(INVALID_HANDLE, func);
+	Call_StartForward(fwd);
 	Call_PushCell(client);
 	Call_PushArrayEx(gF_Origin[client], 3, SM_PARAM_COPYBACK);
 	Call_PushArrayEx(gF_Velocity[client], 3, SM_PARAM_COPYBACK);
@@ -114,18 +114,11 @@ public MRESReturn DHooks_OnDuck_Pre(Address pThis)
 	{
 		return MRES_Ignored;
 	}
-	Action result = UpdateMoveData(pThis, client, Call_OnDuckPre);
+	UpdateMoveData(pThis, client, H_OnDuckPre);
 	
 	gB_ProcessingDuck[client] = true;
 
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
+	return MRES_Ignored;
 }
 
 public MRESReturn DHooks_OnDuck_Post(Address pThis)
@@ -148,15 +141,8 @@ public MRESReturn DHooks_OnDuck_Post(Address pThis)
 	gB_ProcessingDuck[client] = false;
 	GameMove_GetOrigin(pThis, gF_PostDuckOrigin[client]);
 
-	Action result = UpdateMoveData(pThis, client, Call_OnDuckPost);
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
+	UpdateMoveData(pThis, client, H_OnDuckPost);
+	return MRES_Ignored;
 }
 
 public MRESReturn DHooks_OnLadderMove_Pre(Address pThis)
@@ -166,19 +152,12 @@ public MRESReturn DHooks_OnLadderMove_Pre(Address pThis)
 	{
 		return MRES_Ignored;
 	}
-	Action result = UpdateMoveData(pThis, client, Call_OnLadderMovePre);
+	UpdateMoveData(pThis, client, H_OnLadderMovePre);
 
 	gB_ProcessingLadderMove[client] = true;
 	GameMove_GetVelocity(pThis, gF_PreLadderMoveVelocity[client]);
 
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
+	return MRES_Ignored;
 }
 
 public MRESReturn DHooks_OnLadderMove_Post(Address pThis, DHookReturn hReturn)
@@ -200,13 +179,7 @@ public MRESReturn DHooks_OnLadderMove_Post(Address pThis, DHookReturn hReturn)
 	// The current movetype here is still ladder, but it will change right after this function call.
 	if (!returnValue && Movement_GetMovetype(client) == MOVETYPE_LADDER)
 	{
-		gF_TakeoffVelocity[client] = gF_PostLadderMoveVelocity[client];
-		gF_TakeoffOrigin[client] = gF_PostLadderMoveOrigin[client];
-		gI_TakeoffTick[client] = gI_TickCount[client];
-		gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
-		gB_Jumped[client] = false;
-		gB_HitPerf[client] = false;
-		GetEntPropVector(client, Prop_Send, "m_vecLadderNormal", gF_TakeoffLadderNormal[client]);
+		RecordTakeoff(client, gF_PostLadderMoveOrigin[client], gF_PostLadderMoveVelocity[client], true);
 		Call_OnChangeMovetype(client, MOVETYPE_LADDER, MOVETYPE_WALK);
 	}
 	else if (returnValue && gMT_OldMovetype[client] != MOVETYPE_LADDER)
@@ -226,25 +199,12 @@ public MRESReturn DHooks_OnLadderMove_Post(Address pThis, DHookReturn hReturn)
 		&& Movement_GetMovetype(client) == MOVETYPE_WALK)
 	{
 		// Jumping away from the ladder.
-		gF_TakeoffVelocity[client] = gF_PostLadderMoveVelocity[client];
-		gF_TakeoffOrigin[client] = gF_PostLadderMoveOrigin[client];
-		gI_TakeoffTick[client] = gI_TickCount[client];
-		gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
-		gB_Jumped[client] = false;
-		gB_HitPerf[client] = false;
 		gB_TakeoffFromLadder[client] = true;
-		GetEntPropVector(client, Prop_Send, "m_vecLadderNormal", gF_TakeoffLadderNormal[client]);
+		RecordTakeoff(client, gF_PostLadderMoveOrigin[client], gF_PostLadderMoveVelocity[client], true);
 		Call_OnChangeMovetype(client, MOVETYPE_LADDER, MOVETYPE_WALK);
 	}
-	Action result = UpdateMoveData(pThis, client, Call_OnLadderMovePost);
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
+	UpdateMoveData(pThis, client, H_OnLadderMovePost);
+	return MRES_Ignored;
 }
 
 public MRESReturn DHooks_OnFullLadderMove_Pre(Address pThis)
@@ -254,16 +214,9 @@ public MRESReturn DHooks_OnFullLadderMove_Pre(Address pThis)
 	{
 		return MRES_Ignored;
 	}
-	Action result = UpdateMoveData(pThis, client, Call_OnFullLadderMovePre);
+	UpdateMoveData(pThis, client, H_OnFullLadderMovePre);
 
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
+	return MRES_Ignored;
 }
 
 public MRESReturn DHooks_OnJump_Pre(Address pThis, DHookParam hParams)
@@ -293,16 +246,9 @@ public MRESReturn DHooks_OnJump_Pre(Address pThis, DHookParam hParams)
 		gB_HitPerf[client] = false;
 	}
 
-	Action result = UpdateMoveData(pThis, client, Call_OnJumpPre);
+	UpdateMoveData(pThis, client, H_OnJumpPre);
 
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
+	return MRES_Ignored;
 }
 
 public MRESReturn DHooks_OnJump_Post(Address pThis, DHookParam hParams)
@@ -316,27 +262,13 @@ public MRESReturn DHooks_OnJump_Post(Address pThis, DHookParam hParams)
 	GameMove_GetVelocity(pThis, gF_PostLadderMoveVelocity[client]);
 
 	// Current origin because the player hasn't moved yet.
-	gF_TakeoffOrigin[client] = gF_Origin[client];
-	gF_TakeoffVelocity[client] = gF_Velocity[client];
-	gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
-	gI_TakeoffTick[client] = gI_TickCount[client];
-	if (!gB_TakeoffFromLadder[client])
-	{
-		gF_TakeoffLadderNormal[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
-	}
+	RecordTakeoff(client, gF_Origin[client], gF_Velocity[client], gB_TakeoffFromLadder[client], true);
 
 	// OnJump will only be called if the client previously touched some sort of ground, so Call_OnStopTouchGround should always be called.
 	Call_OnStopTouchGround(client, true, gB_TakeoffFromLadder[client], gB_Jumpbugged[client]);
 
-	Action result = UpdateMoveData(pThis, client, Call_OnJumpPost);
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
+	UpdateMoveData(pThis, client, H_OnJumpPost);
+	return MRES_Ignored;
 }
 
 public MRESReturn DHooks_OnFullLadderMove_Post(Address pThis)
@@ -347,15 +279,8 @@ public MRESReturn DHooks_OnFullLadderMove_Post(Address pThis)
 		return MRES_Ignored;
 	}
 
-	Action result = UpdateMoveData(pThis, client, Call_OnFullLadderMovePost);
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
+	UpdateMoveData(pThis, client, H_OnFullLadderMovePost);
+	return MRES_Ignored;
 }
 // We hook AirAccelerate because TryPlayerMove in AirMove can change velocity
 // AirAccelerate velocity is required for nobug landing origin.
@@ -366,16 +291,9 @@ public MRESReturn DHooks_OnAirAccelerate_Pre(Address pThis, DHookParam hParams)
 	{
 		return MRES_Ignored;
 	}
-	Action result = UpdateMoveData(pThis, client, Call_OnAirAcceleratePre);
+	UpdateMoveData(pThis, client, H_OnAirAcceleratePre);
 
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
+	return MRES_Ignored;
 }
 
 public MRESReturn DHooks_OnAirAccelerate_Post(Address pThis, DHookParam hParams)
@@ -389,15 +307,8 @@ public MRESReturn DHooks_OnAirAccelerate_Post(Address pThis, DHookParam hParams)
 	GameMove_GetOrigin(pThis, gF_PostAAOrigin[client]);
 	GameMove_GetVelocity(pThis, gF_PostAAVelocity[client]);
 
-	Action result = UpdateMoveData(pThis, client, Call_OnAirAcceleratePost);
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
+	UpdateMoveData(pThis, client, H_OnAirAcceleratePost);
+	return MRES_Ignored;
 }
 
 // WalkMove is called too early to detect if the player is still on ground or not.
@@ -408,16 +319,9 @@ public MRESReturn DHooks_OnWalkMove_Pre(Address pThis)
 	{
 		return MRES_Ignored;
 	}
-	Action result = UpdateMoveData(pThis, client, Call_OnWalkMovePre);
+	UpdateMoveData(pThis, client, H_OnWalkMovePre);
 
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
+	return MRES_Ignored;
 }
 
 public MRESReturn DHooks_OnWalkMove_Post(Address pThis)
@@ -431,15 +335,8 @@ public MRESReturn DHooks_OnWalkMove_Post(Address pThis)
 	GameMove_GetVelocity(pThis, gF_PostWalkMoveVelocity[client]);
 	gB_WalkMoved[client] = true;
 
-	Action result = UpdateMoveData(pThis, client, Call_OnWalkMovePost);	
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
+	UpdateMoveData(pThis, client, H_OnWalkMovePost);
+	return MRES_Ignored;
 }
 
 public MRESReturn DHooks_OnPlayerMove_Pre(Address pThis)
@@ -459,16 +356,9 @@ public MRESReturn DHooks_OnPlayerMove_Pre(Address pThis)
 	gI_CollisionCount[client] = 0;
 	gB_PendingEdgebug[client] = false;
 
-	Action result = UpdateMoveData(pThis, client, Call_OnPlayerMovePre);
+	UpdateMoveData(pThis, client, H_OnPlayerMovePre);
 
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
+	return MRES_Ignored;
 }
 
 public MRESReturn DHooks_OnPlayerMove_Post(Address pThis)
@@ -478,16 +368,9 @@ public MRESReturn DHooks_OnPlayerMove_Post(Address pThis)
 	{
 		return MRES_Ignored;
 	}
-	Action result = UpdateMoveData(pThis, client, Call_OnPlayerMovePost);
+	UpdateMoveData(pThis, client, H_OnPlayerMovePost);
 	gB_TryPlayerMoveThisTick[client] = false;
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
+	return MRES_Ignored;
 }
 
 public MRESReturn DHooks_OnCategorizePosition_Pre(Address pThis)
@@ -497,18 +380,11 @@ public MRESReturn DHooks_OnCategorizePosition_Pre(Address pThis)
 	{
 		return MRES_Ignored;
 	}
-	Action result = UpdateMoveData(pThis, client, Call_OnCategorizePositionPre);
+	UpdateMoveData(pThis, client, H_OnCategorizePositionPre);
 
 	gB_PrevOnGround[client] = Movement_GetOnGround(client);
 
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
+	return MRES_Ignored;
 }
 
 public MRESReturn DHooks_OnCategorizePosition_Post(Address pThis)
@@ -543,48 +419,30 @@ public MRESReturn DHooks_OnCategorizePosition_Post(Address pThis)
 		}
 		else // Takeoff
 		{
-			gF_TakeoffOrigin[client] = gF_OldOrigin[client];
+			float velocity[3];
 			bool hadLadderMoveType = Movement_GetMovetype(client) == MOVETYPE_LADDER || gMT_OldMovetype[client] == MOVETYPE_LADDER;
 			// Note: Jumping isn't detected here.
 			if (gB_WalkMoved[client])
 			{
-				gF_TakeoffVelocity[client] = gF_PostWalkMoveVelocity[client];
+				velocity = gF_PostWalkMoveVelocity[client];
 			}
 			else if (hadLadderMoveType)
 			{
-				gF_TakeoffVelocity[client] = gF_PostLadderMoveVelocity[client];
+				velocity = gF_PostLadderMoveVelocity[client];
 			}
 			else
 			{
 				// Can run before this tick's LadderMove, where gF_PostLadderMoveVelocity is still last tick's.
-				gF_TakeoffVelocity[client] = gF_Velocity[client];
+				velocity = gF_Velocity[client];
 			}
-			gI_TakeoffTick[client] = gI_TickCount[client];
-			gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
-			gB_Jumped[client] = false;
-			gB_HitPerf[client] = false;
 			bool ladderJump = hadLadderMoveType && !gB_WalkMoved[client];
-			if (ladderJump)
-			{
-				GetEntPropVector(client, Prop_Send, "m_vecLadderNormal", gF_TakeoffLadderNormal[client]);
-			}
-			else
-			{
-				gF_TakeoffLadderNormal[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
-			}
+			RecordTakeoff(client, gF_OldOrigin[client], velocity, ladderJump);
 			Call_OnStopTouchGround(client, false, ladderJump, false);
 		}
 	}
 
-	Action result = UpdateMoveData(pThis, client, Call_OnCategorizePositionPost);
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
+	UpdateMoveData(pThis, client, H_OnCategorizePositionPost);
+	return MRES_Ignored;
 }
 
 public MRESReturn DHooks_OnTryPlayerMove_Pre(Address pThis, DHookReturn hReturn, DHookParam hParams)
@@ -594,7 +452,7 @@ public MRESReturn DHooks_OnTryPlayerMove_Pre(Address pThis, DHookReturn hReturn,
 	{
 		return MRES_Ignored;
 	}
-	Action result = UpdateMoveData(pThis, client, Call_OnTryPlayerMovePre);
+	Action result = UpdateMoveData(pThis, client, H_OnTryPlayerMovePre);
 	
 	for (int i = 0; i < MAX_BUMPS; i++)
 	{
@@ -639,14 +497,7 @@ public MRESReturn DHooks_OnTryPlayerMove_Pre(Address pThis, DHookReturn hReturn,
 		}
 	}
 
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
+	return MRES_Ignored;
 }
 
 static bool VectorsNearEqual(const float a[3], const float b[3])
@@ -784,15 +635,8 @@ public MRESReturn DHooks_OnTryPlayerMove_Post(Address pThis, DHookReturn hReturn
 		}
 	}
 
-	Action result = UpdateMoveData(pThis, client, Call_OnTryPlayerMovePost);
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
+	UpdateMoveData(pThis, client, H_OnTryPlayerMovePost);
+	return MRES_Ignored;
 }
 
 static float GetStandableNormalZ()
