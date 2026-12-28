@@ -68,10 +68,6 @@ public void OnPluginStart()
 		if (IsClientInGame(client))
 		{
 			OnClientPutInServer(client);
-			if (IsPlayerAlive(client))
-			{
-				ResetClientData(client);
-			}
 		}
 	}
 }
@@ -84,6 +80,7 @@ void HookEvents()
 
 public void OnClientPutInServer(int client)
 {
+	ResetClientData(client);
 	SDKHook(client, SDKHook_PostThinkPost, OnPlayerPostThinkPost);
 }
 
@@ -170,7 +167,7 @@ static void ResetClientData(int client)
 	
 	gF_OldOrigin[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
 	gF_OldVelocity[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
-	gF_OldEyeAngles[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
+	Movement_GetEyeAngles(client, gF_OldEyeAngles[client]);
 	gB_OldOnGround[client] = false;
 	gB_OldDucking[client] = false;
 	gMT_OldMovetype[client] = MOVETYPE_WALK;

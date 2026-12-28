@@ -450,6 +450,8 @@ public MRESReturn DHooks_OnPlayerMove_Pre(Address pThis)
 		return MRES_Ignored;
 	}
 	
+	// Duck's post hook skips a player who got noclip inside Duck.
+	gB_ProcessingDuck[client] = false;
 	gB_Duckbugged[client] = false;
 	gB_WalkMoved[client] = false;
 	gB_Jumpbugged[client] = false;
