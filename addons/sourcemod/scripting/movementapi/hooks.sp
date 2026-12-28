@@ -563,7 +563,7 @@ public MRESReturn DHooks_OnCategorizePosition_Post(Address pThis)
 			gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
 			gB_Jumped[client] = false;
 			gB_HitPerf[client] = false;
-			bool ladderJump = hadLadderMoveType && !gB_WalkMoved[client];
+			bool ladderJump = hadLadderMoveType && !gB_WalkMoved[client] && Movement_GetMovetype(client) != MOVETYPE_LADDER;
 			if (ladderJump)
 			{
 				GetEntPropVector(client, Prop_Send, "m_vecLadderNormal", gF_TakeoffLadderNormal[client]);
