@@ -4,6 +4,7 @@
 #include <dhooks>
 
 #include <movement>
+#include <movementapi>
 
 #pragma newdecls required
 #pragma semicolon 1

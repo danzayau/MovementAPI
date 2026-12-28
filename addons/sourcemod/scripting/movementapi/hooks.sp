@@ -312,9 +312,6 @@ public MRESReturn DHooks_OnJump_Post(Address pThis, DHookParam hParams)
 	{
 		return MRES_Ignored;
 	}
-	// We need to update LadderMove velocity again in case of jumping.
-	GameMove_GetVelocity(pThis, gF_PostLadderMoveVelocity[client]);
-
 	// Current origin because the player hasn't moved yet.
 	gF_TakeoffOrigin[client] = gF_Origin[client];
 	gF_TakeoffVelocity[client] = gF_Velocity[client];
@@ -550,13 +547,8 @@ public MRESReturn DHooks_OnCategorizePosition_Post(Address pThis)
 			{
 				gF_TakeoffVelocity[client] = gF_PostWalkMoveVelocity[client];
 			}
-			else if (hadLadderMoveType)
-			{
-				gF_TakeoffVelocity[client] = gF_PostLadderMoveVelocity[client];
-			}
 			else
 			{
-				// Can run before this tick's LadderMove, where gF_PostLadderMoveVelocity is still last tick's.
 				gF_TakeoffVelocity[client] = gF_Velocity[client];
 			}
 			gI_TakeoffTick[client] = gI_TickCount[client];
