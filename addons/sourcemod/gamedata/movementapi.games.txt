@@ -2,24 +2,6 @@
 {
 	"csgo"
 	{
-		"Addresses"
-		{
-			"sm_pSingleton"
-			{
-				"windows"
-				{
-					"signature"	"CGameMovement::TryPlayerMove"
-					"read" "718"
-				}
-				"linux"
-				{
-					"signature"	"CGameMovement::TryPlayerMove"
-					"read" "483"
-				}
-				
-				"read" "0"
-			}
-		}
 		"Keys"
 		{
 			"CGameMovement::player"				"4"
