@@ -1,20 +1,10 @@
 #define NON_JUMP_VELOCITY     140.0
 
-static DynamicDetour H_OnPlayerMove;
-static DynamicDetour H_OnDuck;
-static DynamicDetour H_OnLadderMove;
-static DynamicDetour H_OnFullLadderMove;
-static DynamicDetour H_OnJump;
-static DynamicDetour H_OnAirAccelerate;
-static DynamicDetour H_OnWalkMove;
-static DynamicDetour H_OnCategorizePosition;
-static DynamicDetour H_OnTryPlayerMove;
 static DynamicHook H_OnTracePlayerBBox;
 static bool gB_TraceHookAvailable;
 static bool gB_TraceHookAttempted;
 static bool gB_TraceHookFired;
 static Address moveHelperAddr;
-static bool gB_TryPlayerMoveThisTick[MAXPLAYERS + 1];
 
 // trace_t offsets
 #define TRACE_STARTPOS   0
@@ -34,18 +24,15 @@ static float gF_PendingEdgebugVelocity[MAXPLAYERS + 1][3];
 float gF_Origin[MAXPLAYERS + 1][3];
 float gF_Velocity[MAXPLAYERS + 1][3];
 
-bool gB_ProcessingLadderMove[MAXPLAYERS + 1];
 float gF_PreLadderMoveVelocity[MAXPLAYERS + 1][3];
 bool gB_TakeoffFromLadder[MAXPLAYERS + 1];
 float gF_TakeoffLadderNormal[MAXPLAYERS + 1][3];
-float gF_PostLadderMoveOrigin[MAXPLAYERS + 1][3];
 float gF_PostLadderMoveVelocity[MAXPLAYERS + 1][3];
 
 bool gB_ProcessingDuck[MAXPLAYERS + 1];
 bool gB_Ducking[MAXPLAYERS + 1];
 bool gB_PrevOnGround[MAXPLAYERS + 1];
 bool gB_Duckbugged[MAXPLAYERS + 1];
-float gF_PostDuckOrigin[MAXPLAYERS + 1][3];
 
 bool gB_Jumpbugged[MAXPLAYERS + 1];
 
@@ -65,15 +52,15 @@ float gF_TraceNormal[MAXPLAYERS + 1][MAX_BUMPS][3];
 
 void HookGameMovementFunctions()
 {
-	HookGameMovementFunction(H_OnDuck, "CCSGameMovement::Duck", DHooks_OnDuck_Pre, DHooks_OnDuck_Post);
-	HookGameMovementFunction(H_OnLadderMove, "CGameMovement::LadderMove", DHooks_OnLadderMove_Pre, DHooks_OnLadderMove_Post);
-	HookGameMovementFunction(H_OnFullLadderMove, "CGameMovement::FullLadderMove", DHooks_OnFullLadderMove_Pre, DHooks_OnFullLadderMove_Post);
-	HookGameMovementFunction(H_OnAirAccelerate, "CGameMovement::AirAccelerate", DHooks_OnAirAccelerate_Pre, DHooks_OnAirAccelerate_Post);
-	HookGameMovementFunction(H_OnWalkMove, "CGameMovement::WalkMove", DHooks_OnWalkMove_Pre, DHooks_OnWalkMove_Post);
-	HookGameMovementFunction(H_OnJump, "CCSGameMovement::OnJump", DHooks_OnJump_Pre, DHooks_OnJump_Post);
-	HookGameMovementFunction(H_OnPlayerMove, "CCSGameMovement::PlayerMove", DHooks_OnPlayerMove_Pre, DHooks_OnPlayerMove_Post);
-	HookGameMovementFunction(H_OnCategorizePosition, "CGameMovement::CategorizePosition", DHooks_OnCategorizePosition_Pre, DHooks_OnCategorizePosition_Post);
-	HookGameMovementFunction(H_OnTryPlayerMove, "CGameMovement::TryPlayerMove", DHooks_OnTryPlayerMove_Pre, DHooks_OnTryPlayerMove_Post);
+	HookGameMovementFunction("CCSGameMovement::Duck", DHooks_OnDuck_Pre, DHooks_OnDuck_Post);
+	HookGameMovementFunction("CGameMovement::LadderMove", DHooks_OnLadderMove_Pre, DHooks_OnLadderMove_Post);
+	HookGameMovementFunction("CGameMovement::FullLadderMove", DHooks_OnFullLadderMove_Pre, DHooks_OnFullLadderMove_Post);
+	HookGameMovementFunction("CGameMovement::AirAccelerate", DHooks_OnAirAccelerate_Pre, DHooks_OnAirAccelerate_Post);
+	HookGameMovementFunction("CGameMovement::WalkMove", DHooks_OnWalkMove_Pre, DHooks_OnWalkMove_Post);
+	HookGameMovementFunction("CCSGameMovement::OnJump", DHooks_OnJump_Pre, DHooks_OnJump_Post);
+	HookGameMovementFunction("CCSGameMovement::PlayerMove", DHooks_OnPlayerMove_Pre, DHooks_OnPlayerMove_Post);
+	HookGameMovementFunction("CGameMovement::CategorizePosition", DHooks_OnCategorizePosition_Pre, DHooks_OnCategorizePosition_Post);
+	HookGameMovementFunction("CGameMovement::TryPlayerMove", DHooks_OnTryPlayerMove_Pre, DHooks_OnTryPlayerMove_Post);
 	
 	moveHelperAddr = GameConfGetAddress(gH_GameData, "sm_pSingleton");
 	if (!moveHelperAddr)
@@ -146,7 +133,6 @@ public MRESReturn DHooks_OnDuck_Post(Address pThis)
 		Call_OnStopDucking(client);
 	}
 	gB_ProcessingDuck[client] = false;
-	GameMove_GetOrigin(pThis, gF_PostDuckOrigin[client]);
 
 	Action result = UpdateMoveData(pThis, client, Call_OnDuckPost);
 	if (result != Plugin_Continue)
@@ -168,7 +154,6 @@ public MRESReturn DHooks_OnLadderMove_Pre(Address pThis)
 	}
 	Action result = UpdateMoveData(pThis, client, Call_OnLadderMovePre);
 
-	gB_ProcessingLadderMove[client] = true;
 	GameMove_GetVelocity(pThis, gF_PreLadderMoveVelocity[client]);
 
 	if (result != Plugin_Continue)
@@ -191,9 +176,9 @@ public MRESReturn DHooks_OnLadderMove_Post(Address pThis, DHookReturn hReturn)
 		return MRES_Ignored;
 	}
 	
-	GameMove_GetOrigin(pThis, gF_PostLadderMoveOrigin[client]);
+	float origin[3];
+	GameMove_GetOrigin(pThis, origin);
 	GameMove_GetVelocity(pThis, gF_PostLadderMoveVelocity[client]);
-	gB_ProcessingLadderMove[client] = false;
 	bool returnValue = DHookGetReturn(hReturn);
 	// If this returns false, and the movetype was originally MOVETYPE_LADDER, that means the player will change movetype and takeoff (LAJ)
 	// If this returns true, the movetype can still change in FullLadderMove by jumping (LAH)
@@ -201,7 +186,7 @@ public MRESReturn DHooks_OnLadderMove_Post(Address pThis, DHookReturn hReturn)
 	if (!returnValue && Movement_GetMovetype(client) == MOVETYPE_LADDER)
 	{
 		gF_TakeoffVelocity[client] = gF_PostLadderMoveVelocity[client];
-		gF_TakeoffOrigin[client] = gF_PostLadderMoveOrigin[client];
+		gF_TakeoffOrigin[client] = origin;
 		gI_TakeoffTick[client] = gI_TickCount[client];
 		gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
 		gB_Jumped[client] = false;
@@ -213,7 +198,7 @@ public MRESReturn DHooks_OnLadderMove_Post(Address pThis, DHookReturn hReturn)
 	{
 		if (Movement_GetMovetype(client) == MOVETYPE_LADDER)
 		{
-			gF_LandingOrigin[client] = gF_PostLadderMoveOrigin[client];
+			gF_LandingOrigin[client] = origin;
 			// We don't really care about nobug origin when player lands on ladder.
 			gF_NobugLandingOrigin[client] = gF_LandingOrigin[client];
 			gF_LandingVelocity[client] = gF_PreLadderMoveVelocity[client];
@@ -227,7 +212,7 @@ public MRESReturn DHooks_OnLadderMove_Post(Address pThis, DHookReturn hReturn)
 	{
 		// Jumping away from the ladder.
 		gF_TakeoffVelocity[client] = gF_PostLadderMoveVelocity[client];
-		gF_TakeoffOrigin[client] = gF_PostLadderMoveOrigin[client];
+		gF_TakeoffOrigin[client] = origin;
 		gI_TakeoffTick[client] = gI_TickCount[client];
 		gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
 		gB_Jumped[client] = false;
@@ -256,6 +241,25 @@ public MRESReturn DHooks_OnFullLadderMove_Pre(Address pThis)
 	}
 	Action result = UpdateMoveData(pThis, client, Call_OnFullLadderMovePre);
 
+	if (result != Plugin_Continue)
+	{
+		return MRES_Handled;
+	}
+	else
+	{
+		return MRES_Ignored;
+	}
+}
+
+public MRESReturn DHooks_OnFullLadderMove_Post(Address pThis)
+{
+	int client = GetClientFromGameMovementAddress(pThis);
+	if (!IsPlayerAlive(client) || Movement_GetMovetype(client) == MOVETYPE_NOCLIP)
+	{
+		return MRES_Ignored;
+	}
+
+	Action result = UpdateMoveData(pThis, client, Call_OnFullLadderMovePost);
 	if (result != Plugin_Continue)
 	{
 		return MRES_Handled;
@@ -339,24 +343,6 @@ public MRESReturn DHooks_OnJump_Post(Address pThis, DHookParam hParams)
 	}
 }
 
-public MRESReturn DHooks_OnFullLadderMove_Post(Address pThis)
-{
-	int client = GetClientFromGameMovementAddress(pThis);
-	if (!IsPlayerAlive(client) || Movement_GetMovetype(client) == MOVETYPE_NOCLIP)
-	{
-		return MRES_Ignored;
-	}
-
-	Action result = UpdateMoveData(pThis, client, Call_OnFullLadderMovePost);
-	if (result != Plugin_Continue)
-	{
-		return MRES_Handled;
-	}
-	else
-	{
-		return MRES_Ignored;
-	}
-}
 // We hook AirAccelerate because TryPlayerMove in AirMove can change velocity
 // AirAccelerate velocity is required for nobug landing origin.
 public MRESReturn DHooks_OnAirAccelerate_Pre(Address pThis, DHookParam hParams)
@@ -455,7 +441,6 @@ public MRESReturn DHooks_OnPlayerMove_Pre(Address pThis)
 	gB_Jumpbugged[client] = false;
 	gB_Jumped[client] = false;
 	gB_TakeoffFromLadder[client] = false;
-	gB_TryPlayerMoveThisTick[client] = false;
 	gI_CollisionCount[client] = 0;
 	gB_PendingEdgebug[client] = false;
 
@@ -479,7 +464,6 @@ public MRESReturn DHooks_OnPlayerMove_Post(Address pThis)
 		return MRES_Ignored;
 	}
 	Action result = UpdateMoveData(pThis, client, Call_OnPlayerMovePost);
-	gB_TryPlayerMoveThisTick[client] = false;
 	if (result != Plugin_Continue)
 	{
 		return MRES_Handled;
@@ -596,12 +580,6 @@ public MRESReturn DHooks_OnTryPlayerMove_Pre(Address pThis, DHookReturn hReturn,
 	}
 	Action result = UpdateMoveData(pThis, client, Call_OnTryPlayerMovePre);
 	
-	for (int i = 0; i < MAX_BUMPS; i++)
-	{
-		gF_TraceStartOrigin[client][i] = NULL_VECTOR;
-		gF_TraceEndOrigin[client][i] = NULL_VECTOR;
-		gF_TraceNormal[client][i] = NULL_VECTOR;
-	}
 	gI_CollisionCount[client] = 0;
 	gI_PreMoveTouchCount[client] = GetTouchListCount();
 	gB_InTryPlayerMove[client] = true;
@@ -745,17 +723,12 @@ static void ReadTouchListCollisions(int client)
 public MRESReturn DHooks_OnTryPlayerMove_Post(Address pThis, DHookReturn hReturn, DHookParam hParams)
 {
 	int client = GetClientFromGameMovementAddress(pThis);
-	if (client >= 1)
-	{
-		gB_InTryPlayerMove[client] = false;
-		gB_SeededFirstTrace[client] = false;
-	}
+	gB_InTryPlayerMove[client] = false;
+	gB_SeededFirstTrace[client] = false;
 	if (!IsPlayerAlive(client) || IsFakeClient(client))
 	{
 		return MRES_Ignored;
 	}
-
-	gB_TryPlayerMoveThisTick[client] = true;
 
 	// Use the touch list until the hook is seen working.
 	if (!gB_TraceHookFired && gI_CollisionCount[client] == 0)
@@ -892,7 +865,7 @@ static void NobugLandingOrigin(int client, float landingOrigin[3])
 	}
 	else
 	{
-		// NOTE: Use gF_OldVelocity and gF_OldOrigin if jump is potentially bugged.
+		// NOTE: Use the origin and velocity from before TryPlayerMove if jump is potentially bugged.
 		gF_LandingVelocity[client] = gF_PostAAVelocity[client];
 		velocity = gF_PostAAVelocity[client];
 		origin = gF_PostAAOrigin[client];
@@ -900,16 +873,13 @@ static void NobugLandingOrigin(int client, float landingOrigin[3])
 
 	// Jump is bugged, try to use the trace result of TryPlayerMove if possible.
 	// First standable contact only, a wall clipped before the floor would give the wall contact point.
-	if (gB_TryPlayerMoveThisTick[client])
+	float standableZ = GetStandableNormalZ();
+	for (int i = 0; i < gI_CollisionCount[client]; i++)
 	{
-		float standableZ = GetStandableNormalZ();
-		for (int i = 0; i < gI_CollisionCount[client]; i++)
+		if (gF_TraceNormal[client][i][2] >= standableZ)
 		{
-			if (gF_TraceNormal[client][i][2] >= standableZ)
-			{
-				landingOrigin = gF_TraceEndOrigin[client][i];
-				return;
-			}
+			landingOrigin = gF_TraceEndOrigin[client][i];
+			return;
 		}
 	}
 

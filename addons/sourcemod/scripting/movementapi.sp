@@ -39,7 +39,6 @@ bool gB_Turning[MAXPLAYERS + 1];
 bool gB_TurningLeft[MAXPLAYERS + 1];
 
 float gF_OldOrigin[MAXPLAYERS + 1][3];
-float gF_OldVelocity[MAXPLAYERS + 1][3];
 float gF_OldEyeAngles[MAXPLAYERS + 1][3];
 bool gB_OldOnGround[MAXPLAYERS + 1];
 bool gB_OldDucking[MAXPLAYERS + 1];
@@ -79,6 +78,7 @@ public void OnPluginStart()
 void HookEvents()
 {
 	PrepSDKCalls();
+	LoadGameMoveOffsets();
 	HookGameMovementFunctions();
 }
 
@@ -101,7 +101,6 @@ public void OnPlayerPostThinkPost(int client)
 	gF_OldEyeAngles[client] = eyeAngles;
 
 	Movement_GetOrigin(client, gF_OldOrigin[client]);
-	Movement_GetVelocity(client, gF_OldVelocity[client]);
 	gB_OldOnGround[client] = Movement_GetOnGround(client);
 	gB_OldDucking[client] = gB_Ducking[client];
 	gMT_OldMovetype[client] = Movement_GetMovetype(client);
@@ -169,23 +168,19 @@ static void ResetClientData(int client)
 	gB_TurningLeft[client] = false;
 	
 	gF_OldOrigin[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
-	gF_OldVelocity[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
 	gF_OldEyeAngles[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
 	gB_OldOnGround[client] = false;
 	gB_OldDucking[client] = false;
 	gMT_OldMovetype[client] = MOVETYPE_WALK;
 
-	gB_ProcessingLadderMove[client] = false;
 	gF_PreLadderMoveVelocity[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
 	gB_TakeoffFromLadder[client] = false;
 	gF_TakeoffLadderNormal[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
-	gF_PostLadderMoveOrigin[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
 	gF_PostLadderMoveVelocity[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
 	gB_ProcessingDuck[client] = false;
 	gB_Ducking[client] = false;
 	gB_PrevOnGround[client] = false;
 	gB_Duckbugged[client] = false;
-	gF_PostDuckOrigin[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
 
 	gB_Jumpbugged[client] = false;
 
