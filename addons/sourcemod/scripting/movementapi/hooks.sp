@@ -193,6 +193,9 @@ public MRESReturn DHooks_OnLadderMove_Post(Address pThis, DHookReturn hReturn)
 	
 	GameMove_GetOrigin(pThis, gF_PostLadderMoveOrigin[client]);
 	GameMove_GetVelocity(pThis, gF_PostLadderMoveVelocity[client]);
+	// Movement_OnChangeMovetype fires before UpdateMoveData, and plugins read these in it.
+	gF_Origin[client] = gF_PostLadderMoveOrigin[client];
+	gF_Velocity[client] = gF_PostLadderMoveVelocity[client];
 	gB_ProcessingLadderMove[client] = false;
 	bool returnValue = DHookGetReturn(hReturn);
 	// If this returns false, and the movetype was originally MOVETYPE_LADDER, that means the player will change movetype and takeoff (LAJ)
