@@ -816,8 +816,9 @@ static bool TraceGroundParity(int client, const float origin[3], float groundPos
 	float endPoint[3];
 	endPoint = origin;
 	endPoint[2] -= 2.0;
+	int ground = GetEntPropEnt(client, Prop_Data, "m_hGroundEntity");
 
-	TR_TraceHullFilter(origin, endPoint, hullMins, hullMaxs, MASK_PLAYERSOLID, TraceEntityFilterPlayers, client);
+	TR_TraceHullFilter(origin, endPoint, hullMins, hullMaxs, MASK_PLAYERSOLID, TraceFilterGround, ground);
 	if (!TR_DidHit())
 	{
 		return false;
@@ -845,7 +846,7 @@ static bool TraceGroundParity(int client, const float origin[3], float groundPos
 			case 3: { mins[0] = 0.0; maxs[1] = 0.0; }
 		}
 
-		TR_TraceHullFilter(origin, endPoint, mins, maxs, MASK_PLAYERSOLID, TraceEntityFilterPlayers, client);
+		TR_TraceHullFilter(origin, endPoint, mins, maxs, MASK_PLAYERSOLID, TraceFilterGround, ground);
 		if (!TR_DidHit())
 		{
 			continue;
@@ -857,6 +858,12 @@ static bool TraceGroundParity(int client, const float origin[3], float groundPos
 		}
 	}
 	return false;
+}
+
+// Players only block the trace as the ground the engine found, others may not collide with this one.
+static bool TraceFilterGround(int entity, int contentsMask, int ground)
+{
+	return entity > MaxClients || entity == ground;
 }
 
 static void NobugLandingOrigin(int client, float landingOrigin[3])
