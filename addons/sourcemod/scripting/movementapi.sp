@@ -246,13 +246,21 @@ static void CheckGround(int client)
 	// The player can't touch the ground outside of movement processing, no need to check for that.
 	if (gB_OldOnGround[client] && !Movement_GetOnGround(client))
 	{
-		Movement_GetOrigin(client, gF_TakeoffOrigin[client]);
-		Movement_GetVelocity(client, gF_TakeoffVelocity[client]);
-		gI_TakeoffTick[client] = gI_TickCount[client];
-		gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
-		gB_HitPerf[client] = false;
-		gB_Jumped[client] = false;
-		gF_TakeoffLadderNormal[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
-		Call_OnStopTouchGround(client, false, false, false);
+		float origin[3], velocity[3];
+		Movement_GetOrigin(client, origin);
+		Movement_GetVelocity(client, velocity);
+		LeaveGround(client, origin, velocity);
 	}
+}
+
+void LeaveGround(int client, const float origin[3], const float velocity[3])
+{
+	gF_TakeoffOrigin[client] = origin;
+	gF_TakeoffVelocity[client] = velocity;
+	gI_TakeoffTick[client] = gI_TickCount[client];
+	gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
+	gB_HitPerf[client] = false;
+	gB_Jumped[client] = false;
+	gF_TakeoffLadderNormal[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
+	Call_OnStopTouchGround(client, false, false, false);
 }

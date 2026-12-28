@@ -1,4 +1,5 @@
 #define NON_JUMP_VELOCITY     140.0
+#define WL_WAIST              2
 
 static DynamicDetour H_OnPlayerMove;
 static DynamicDetour H_OnDuck;
@@ -107,6 +108,17 @@ Action UpdateMoveData(Address pThis, int client, Function func)
 	return result;
 }
 
+// PlayerMove and CheckJumpButton can clear the ground entity without a hooked function in between.
+static void CheckGroundCleared(Address pThis, int client)
+{
+	if (gB_OldOnGround[client] && !Movement_GetOnGround(client))
+	{
+		float velocity[3];
+		GameMove_GetVelocity(pThis, velocity);
+		LeaveGround(client, gF_OldOrigin[client], velocity);
+	}
+}
+
 public MRESReturn DHooks_OnDuck_Pre(Address pThis)
 {
 	int client = GetClientFromGameMovementAddress(pThis);
@@ -114,6 +126,8 @@ public MRESReturn DHooks_OnDuck_Pre(Address pThis)
 	{
 		return MRES_Ignored;
 	}
+	// PlayerMove does it to a player rising faster than 250 u/s, just before Duck.
+	CheckGroundCleared(pThis, client);
 	Action result = UpdateMoveData(pThis, client, Call_OnDuckPre);
 	
 	gB_ProcessingDuck[client] = true;
@@ -498,6 +512,11 @@ public MRESReturn DHooks_OnCategorizePosition_Pre(Address pThis)
 	if (!IsPlayerAlive(client))
 	{
 		return MRES_Ignored;
+	}
+	// A jump in waist-deep water swims up without calling OnJump. On dry land a bot's jump gets here before OnJump.
+	if (GetEntProp(client, Prop_Data, "m_nWaterLevel") >= WL_WAIST)
+	{
+		CheckGroundCleared(pThis, client);
 	}
 	Action result = UpdateMoveData(pThis, client, Call_OnCategorizePositionPre);
 
