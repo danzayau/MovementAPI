@@ -100,7 +100,6 @@ public void OnPlayerPostThinkPost(int client)
 	UpdateTurning(client, gF_OldEyeAngles[client], eyeAngles);
 	gF_OldEyeAngles[client] = eyeAngles;
 
-	Movement_GetOrigin(client, gF_OldOrigin[client]);
 	Movement_GetVelocity(client, gF_OldVelocity[client]);
 	gB_OldOnGround[client] = Movement_GetOnGround(client);
 	gB_OldDucking[client] = gB_Ducking[client];

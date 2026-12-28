@@ -460,6 +460,8 @@ public MRESReturn DHooks_OnPlayerMove_Pre(Address pThis)
 	gB_PendingEdgebug[client] = false;
 
 	Action result = UpdateMoveData(pThis, client, Call_OnPlayerMovePre);
+	// Read here and not after the last usercmd, the player can be teleported in between.
+	GameMove_GetOrigin(pThis, gF_OldOrigin[client]);
 
 	if (result != Plugin_Continue)
 	{
