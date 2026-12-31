@@ -225,6 +225,7 @@ forward Action Movement_OnJumpPre(int client, float origin[3], float velocity[3]
 /**
  * Called after the player jumps and after jumping stamina is applied and takeoff variables are already set here.
  * Modifying origin or velocity parameters will change player's origin and velocity accordingly.
+ * The takeoff origin and velocity follow such a change, also over ones set here with the Movement_SetTakeoff natives.
  *
  * @param client       Client index.
  * @param origin       Player origin.

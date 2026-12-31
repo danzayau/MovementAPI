@@ -104,6 +104,9 @@ Action UpdateMoveData(Address pThis, int client, Function func)
 		GameMove_SetOrigin(pThis, gF_Origin[client]);
 		GameMove_SetVelocity(pThis, gF_Velocity[client]);
 	}
+	// Drops edits the engine doesn't get: returned with Plugin_Continue, or NaN.
+	GameMove_GetOrigin(pThis, gF_Origin[client]);
+	GameMove_GetVelocity(pThis, gF_Velocity[client]);
 	return result;
 }
 
@@ -169,7 +172,7 @@ public MRESReturn DHooks_OnLadderMove_Pre(Address pThis)
 	Action result = UpdateMoveData(pThis, client, Call_OnLadderMovePre);
 
 	gB_ProcessingLadderMove[client] = true;
-	GameMove_GetVelocity(pThis, gF_PreLadderMoveVelocity[client]);
+	gF_PreLadderMoveVelocity[client] = gF_Velocity[client];
 
 	if (result != Plugin_Continue)
 	{
@@ -195,6 +198,7 @@ public MRESReturn DHooks_OnLadderMove_Post(Address pThis, DHookReturn hReturn)
 	GameMove_GetVelocity(pThis, gF_PostLadderMoveVelocity[client]);
 	gB_ProcessingLadderMove[client] = false;
 	bool returnValue = DHookGetReturn(hReturn);
+	bool tookOff, landed;
 	// If this returns false, and the movetype was originally MOVETYPE_LADDER, that means the player will change movetype and takeoff (LAJ)
 	// If this returns true, the movetype can still change in FullLadderMove by jumping (LAH)
 	// The current movetype here is still ladder, but it will change right after this function call.
@@ -207,6 +211,7 @@ public MRESReturn DHooks_OnLadderMove_Post(Address pThis, DHookReturn hReturn)
 		gB_Jumped[client] = false;
 		gB_HitPerf[client] = false;
 		GetEntPropVector(client, Prop_Send, "m_vecLadderNormal", gF_TakeoffLadderNormal[client]);
+		tookOff = true;
 		Call_OnChangeMovetype(client, MOVETYPE_LADDER, MOVETYPE_WALK);
 	}
 	else if (returnValue && gMT_OldMovetype[client] != MOVETYPE_LADDER)
@@ -219,6 +224,7 @@ public MRESReturn DHooks_OnLadderMove_Post(Address pThis, DHookReturn hReturn)
 			gF_LandingVelocity[client] = gF_PreLadderMoveVelocity[client];
 			gI_LandingCmdNum[client] = gI_Cmdnum[client];
 			gI_LandingTick[client] = gI_TickCount[client];
+			landed = true;
 			Call_OnChangeMovetype(client, MOVETYPE_WALK, MOVETYPE_LADDER);
 		}
 	}
@@ -234,11 +240,23 @@ public MRESReturn DHooks_OnLadderMove_Post(Address pThis, DHookReturn hReturn)
 		gB_HitPerf[client] = false;
 		gB_TakeoffFromLadder[client] = true;
 		GetEntPropVector(client, Prop_Send, "m_vecLadderNormal", gF_TakeoffLadderNormal[client]);
+		tookOff = true;
 		Call_OnChangeMovetype(client, MOVETYPE_LADDER, MOVETYPE_WALK);
 	}
 	Action result = UpdateMoveData(pThis, client, Call_OnLadderMovePost);
 	if (result != Plugin_Continue)
 	{
+		gF_PostLadderMoveVelocity[client] = gF_Velocity[client];
+		if (tookOff)
+		{
+			gF_TakeoffOrigin[client] = gF_Origin[client];
+			gF_TakeoffVelocity[client] = gF_Velocity[client];
+		}
+		else if (landed)
+		{
+			gF_LandingOrigin[client] = gF_Origin[client];
+			gF_NobugLandingOrigin[client] = gF_Origin[client];
+		}
 		return MRES_Handled;
 	}
 	else
@@ -331,6 +349,8 @@ public MRESReturn DHooks_OnJump_Post(Address pThis, DHookParam hParams)
 	Action result = UpdateMoveData(pThis, client, Call_OnJumpPost);
 	if (result != Plugin_Continue)
 	{
+		gF_TakeoffOrigin[client] = gF_Origin[client];
+		gF_TakeoffVelocity[client] = gF_Velocity[client];
 		return MRES_Handled;
 	}
 	else
@@ -386,10 +406,9 @@ public MRESReturn DHooks_OnAirAccelerate_Post(Address pThis, DHookParam hParams)
 		return MRES_Ignored;
 	}
 	
-	GameMove_GetOrigin(pThis, gF_PostAAOrigin[client]);
-	GameMove_GetVelocity(pThis, gF_PostAAVelocity[client]);
-
 	Action result = UpdateMoveData(pThis, client, Call_OnAirAcceleratePost);
+	gF_PostAAOrigin[client] = gF_Origin[client];
+	gF_PostAAVelocity[client] = gF_Velocity[client];
 	if (result != Plugin_Continue)
 	{
 		return MRES_Handled;
@@ -428,10 +447,10 @@ public MRESReturn DHooks_OnWalkMove_Post(Address pThis)
 		return MRES_Ignored;
 	}
 
-	GameMove_GetVelocity(pThis, gF_PostWalkMoveVelocity[client]);
 	gB_WalkMoved[client] = true;
 
-	Action result = UpdateMoveData(pThis, client, Call_OnWalkMovePost);	
+	Action result = UpdateMoveData(pThis, client, Call_OnWalkMovePost);
+	gF_PostWalkMoveVelocity[client] = gF_Velocity[client];
 	if (result != Plugin_Continue)
 	{
 		return MRES_Handled;
