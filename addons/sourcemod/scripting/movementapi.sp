@@ -4,6 +4,7 @@
 #include <dhooks>
 
 #include <movement>
+#include <movementapi>
 
 #pragma newdecls required
 #pragma semicolon 1
@@ -21,6 +22,8 @@ public Plugin myinfo =
 
 GameData gH_GameData;
 Handle gH_GetMaxSpeed;
+ConVar gCV_WalkableNormal;
+ConVar gCV_StandableNormal;
 int gI_Cmdnum[MAXPLAYERS + 1];
 int gI_TickCount[MAXPLAYERS + 1];
 
@@ -46,9 +49,9 @@ bool gB_OldDucking[MAXPLAYERS + 1];
 MoveType gMT_OldMovetype[MAXPLAYERS + 1];
 
 #include "movementapi/stocks.sp"
+#include "movementapi/forwards.sp"
 #include "movementapi/hooks.sp"
 #include "movementapi/natives.sp"
-#include "movementapi/forwards.sp"
 
 public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max)
 {
@@ -59,6 +62,8 @@ public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max
 
 public void OnPluginStart()
 {
+	gCV_WalkableNormal = FindConVar("sv_walkable_normal");
+	gCV_StandableNormal = FindConVar("sv_standable_normal");
 	HookEvents();
 	CreateGlobalForwards();
 	HookEvent("player_spawn", OnPlayerSpawn, EventHookMode_Post);
