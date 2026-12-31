@@ -218,8 +218,8 @@ static void CheckNoclip(int client)
 		Movement_GetOrigin(client, origin);
 		Movement_GetVelocity(client, velocity);
 
-		// Entering noclip
-		if (movetype == MOVETYPE_NOCLIP)
+		// Entering noclip, or leaving it on the ground
+		if (movetype == MOVETYPE_NOCLIP || gMT_OldMovetype[client] == MOVETYPE_NOCLIP && Movement_GetOnGround(client))
 		{
 			gF_LandingOrigin[client] = origin;
 			gF_NobugLandingOrigin[client] = origin;
@@ -227,7 +227,8 @@ static void CheckNoclip(int client)
 			gI_LandingTick[client] = gI_TickCount[client];
 			gI_LandingCmdNum[client] = gI_Cmdnum[client];
 		}
-		else // Leaving noclip
+		// Leaving noclip or a ladder in the air, other changes like pausing are not a takeoff
+		else if (gMT_OldMovetype[client] == MOVETYPE_NOCLIP || gMT_OldMovetype[client] == MOVETYPE_LADDER && movetype == MOVETYPE_WALK && !Movement_GetOnGround(client))
 		{
 			gF_TakeoffOrigin[client] = origin;
 			gF_TakeoffVelocity[client] = velocity;
