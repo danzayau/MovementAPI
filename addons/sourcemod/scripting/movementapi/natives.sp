@@ -151,48 +151,28 @@ public int Native_GetProcessingVelocity(Handle plugin, int numParams)
 
 public int Native_SetTakeoffOrigin(Handle plugin, int numParams)
 {
-	float array[3];
-	GetNativeArray(2, array, sizeof(array));
-	for (int i = 0; i < 3; i++)
-	{
-		gF_TakeoffOrigin[GetNativeCell(1)][i] = array[i];
-	}
+	GetNativeArray(2, gF_TakeoffOrigin[GetNativeCell(1)], 3);
 
 	return 0;
 }
 
 public int Native_SetTakeoffVelocity(Handle plugin, int numParams)
 {
-	float array[3];
-	GetNativeArray(2, array, sizeof(array));
-	for (int i = 0; i < 3; i++)
-	{
-		gF_TakeoffVelocity[GetNativeCell(1)][i] = array[i];
-	}
+	GetNativeArray(2, gF_TakeoffVelocity[GetNativeCell(1)], 3);
 
 	return 0;
 }
 
 public int Native_SetLandingOrigin(Handle plugin, int numParams)
 {
-	float array[3];
-	GetNativeArray(2, array, sizeof(array));
-	for (int i = 0; i < 3; i++)
-	{
-		gF_LandingOrigin[GetNativeCell(1)][i] = array[i];
-	}
+	GetNativeArray(2, gF_LandingOrigin[GetNativeCell(1)], 3);
 
 	return 0;
 }
 
 public int Native_SetLandingVelocity(Handle plugin, int numParams)
 {
-	float array[3];
-	GetNativeArray(2, array, sizeof(array));
-	for (int i = 0; i < 3; i++)
-	{
-		gF_LandingVelocity[GetNativeCell(1)][i] = array[i];
-	}
+	GetNativeArray(2, gF_LandingVelocity[GetNativeCell(1)], 3);
 
 	return 0;
 }

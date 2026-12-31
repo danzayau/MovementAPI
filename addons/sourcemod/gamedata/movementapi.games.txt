@@ -24,7 +24,6 @@
 		{
 			"CGameMovement::player"				"4"
 			"CGameMovement::mv"					"8"
-			"CMoveData::m_vecViewAngles"		"12"
 			"CMoveData::m_vecVelocity"			"64"
 			"CMoveData::m_vecAbsOrigin"			"172"
 		}
@@ -163,7 +162,6 @@
 			{
 				"windows"	"506"
 				"linux"		"507"
-				"mac"		"507"
 			}
 			"TracePlayerBBox"
 			{
