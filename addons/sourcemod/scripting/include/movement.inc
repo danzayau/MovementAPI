@@ -114,8 +114,7 @@ stock void Movement_GetOriginEx(int client, float result[3])
 	if (TR_DidHit(trace))
 	{
 		TR_GetEndPosition(result, trace);
-		// Do not get rid of the offset. The offset is correct, as the player must be
-		// at least 0.03125 units away from the ground.
+		// The trace already stops 0.03125 units above the ground, where a standing player is.
 	}
 	else
 	{
@@ -423,6 +422,10 @@ methodmap MovementPlayer {
 	
 	public void GetOrigin(float result[3]) {
 		Movement_GetOrigin(this.ID, result);
+	}
+	
+	public void GetOriginEx(float result[3]) {
+		Movement_GetOriginEx(this.ID, result);
 	}
 	
 	public void SetOrigin(const float origin[3]) {
