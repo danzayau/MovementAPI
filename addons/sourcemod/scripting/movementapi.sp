@@ -4,6 +4,7 @@
 #include <dhooks>
 
 #include <movement>
+#include <movementapi>
 
 #pragma newdecls required
 #pragma semicolon 1
@@ -44,6 +45,8 @@ float gF_OldEyeAngles[MAXPLAYERS + 1][3];
 bool gB_OldOnGround[MAXPLAYERS + 1];
 bool gB_OldDucking[MAXPLAYERS + 1];
 MoveType gMT_OldMovetype[MAXPLAYERS + 1];
+// The last type Movement_OnChangeMovetype gave, which can differ from gMT_OldMovetype inside a usercmd.
+MoveType gMT_ReportedMovetype[MAXPLAYERS + 1];
 
 #include "movementapi/stocks.sp"
 #include "movementapi/hooks.sp"
@@ -94,6 +97,8 @@ public void OnPlayerPostThinkPost(int client)
 		return;
 	}
 	
+	// Triggers and other plugins can change the movetype after OnPlayerRunCmd.
+	CheckNoclip(client);
 	CheckGround(client);
 	float eyeAngles[3];
 	Movement_GetEyeAngles(client, eyeAngles);
@@ -174,6 +179,7 @@ static void ResetClientData(int client)
 	gB_OldOnGround[client] = false;
 	gB_OldDucking[client] = false;
 	gMT_OldMovetype[client] = MOVETYPE_WALK;
+	gMT_ReportedMovetype[client] = MOVETYPE_WALK;
 
 	gB_ProcessingLadderMove[client] = false;
 	gF_PreLadderMoveVelocity[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
@@ -211,15 +217,15 @@ static void CheckNoclip(int client)
 	// Leaving and entering noclip counts for leaving and touching ground is arbitrary.
 	// Though this is required for some GOKZ functions to work properly.
 	MoveType movetype = Movement_GetMovetype(client);
-	if (gMT_OldMovetype[client] != movetype)
+	if (gMT_ReportedMovetype[client] != movetype)
 	{
 		// gF_Origin and gF_Velocity are stale outside movement processing.
 		float origin[3], velocity[3];
 		Movement_GetOrigin(client, origin);
 		Movement_GetVelocity(client, velocity);
 
-		// Entering noclip
-		if (movetype == MOVETYPE_NOCLIP)
+		// Entering noclip, or leaving it on the ground
+		if (movetype == MOVETYPE_NOCLIP || gMT_ReportedMovetype[client] == MOVETYPE_NOCLIP && Movement_GetOnGround(client))
 		{
 			gF_LandingOrigin[client] = origin;
 			gF_NobugLandingOrigin[client] = origin;
@@ -227,7 +233,8 @@ static void CheckNoclip(int client)
 			gI_LandingTick[client] = gI_TickCount[client];
 			gI_LandingCmdNum[client] = gI_Cmdnum[client];
 		}
-		else // Leaving noclip
+		// Leaving noclip or a ladder in the air, other changes like pausing are not a takeoff
+		else if (gMT_ReportedMovetype[client] == MOVETYPE_NOCLIP || gMT_ReportedMovetype[client] == MOVETYPE_LADDER && movetype == MOVETYPE_WALK && !Movement_GetOnGround(client))
 		{
 			gF_TakeoffOrigin[client] = origin;
 			gF_TakeoffVelocity[client] = velocity;
@@ -237,7 +244,7 @@ static void CheckNoclip(int client)
 			gB_Jumped[client] = false;
 			gF_TakeoffLadderNormal[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
 		}
-		Call_OnChangeMovetype(client, gMT_OldMovetype[client], movetype);
+		Call_OnChangeMovetype(client, movetype);
 	}
 }
 

@@ -35,6 +35,7 @@ float gF_Origin[MAXPLAYERS + 1][3];
 float gF_Velocity[MAXPLAYERS + 1][3];
 
 bool gB_ProcessingLadderMove[MAXPLAYERS + 1];
+static MoveType gMT_PreLadderMoveType[MAXPLAYERS + 1];
 float gF_PreLadderMoveVelocity[MAXPLAYERS + 1][3];
 bool gB_TakeoffFromLadder[MAXPLAYERS + 1];
 float gF_TakeoffLadderNormal[MAXPLAYERS + 1][3];
@@ -170,6 +171,7 @@ public MRESReturn DHooks_OnLadderMove_Pre(Address pThis)
 
 	gB_ProcessingLadderMove[client] = true;
 	GameMove_GetVelocity(pThis, gF_PreLadderMoveVelocity[client]);
+	gMT_PreLadderMoveType[client] = Movement_GetMovetype(client);
 
 	if (result != Plugin_Continue)
 	{
@@ -200,41 +202,29 @@ public MRESReturn DHooks_OnLadderMove_Post(Address pThis, DHookReturn hReturn)
 	// The current movetype here is still ladder, but it will change right after this function call.
 	if (!returnValue && Movement_GetMovetype(client) == MOVETYPE_LADDER)
 	{
-		gF_TakeoffVelocity[client] = gF_PostLadderMoveVelocity[client];
-		gF_TakeoffOrigin[client] = gF_PostLadderMoveOrigin[client];
-		gI_TakeoffTick[client] = gI_TickCount[client];
-		gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
-		gB_Jumped[client] = false;
-		gB_HitPerf[client] = false;
-		GetEntPropVector(client, Prop_Send, "m_vecLadderNormal", gF_TakeoffLadderNormal[client]);
-		Call_OnChangeMovetype(client, MOVETYPE_LADDER, MOVETYPE_WALK);
+		RecordLadderTakeoff(client);
+		// Another plugin can put the player on the ladder after our OnPlayerRunCmd.
+		gMT_ReportedMovetype[client] = MOVETYPE_LADDER;
+		Call_OnChangeMovetype(client, MOVETYPE_WALK);
 	}
-	else if (returnValue && gMT_OldMovetype[client] != MOVETYPE_LADDER)
+	else if (returnValue && gMT_ReportedMovetype[client] != MOVETYPE_LADDER && Movement_GetMovetype(client) == MOVETYPE_LADDER)
 	{
-		if (Movement_GetMovetype(client) == MOVETYPE_LADDER)
-		{
-			gF_LandingOrigin[client] = gF_PostLadderMoveOrigin[client];
-			// We don't really care about nobug origin when player lands on ladder.
-			gF_NobugLandingOrigin[client] = gF_LandingOrigin[client];
-			gF_LandingVelocity[client] = gF_PreLadderMoveVelocity[client];
-			gI_LandingCmdNum[client] = gI_Cmdnum[client];
-			gI_LandingTick[client] = gI_TickCount[client];
-			Call_OnChangeMovetype(client, MOVETYPE_WALK, MOVETYPE_LADDER);
-		}
+		gF_LandingOrigin[client] = gF_PostLadderMoveOrigin[client];
+		// We don't really care about nobug origin when player lands on ladder.
+		gF_NobugLandingOrigin[client] = gF_LandingOrigin[client];
+		gF_LandingVelocity[client] = gF_PreLadderMoveVelocity[client];
+		gI_LandingCmdNum[client] = gI_Cmdnum[client];
+		gI_LandingTick[client] = gI_TickCount[client];
+		Call_OnChangeMovetype(client, MOVETYPE_LADDER);
 	}
-	else if (returnValue && gMT_OldMovetype[client] == MOVETYPE_LADDER
+	else if (returnValue && gMT_PreLadderMoveType[client] == MOVETYPE_LADDER
 		&& Movement_GetMovetype(client) == MOVETYPE_WALK)
 	{
 		// Jumping away from the ladder.
-		gF_TakeoffVelocity[client] = gF_PostLadderMoveVelocity[client];
-		gF_TakeoffOrigin[client] = gF_PostLadderMoveOrigin[client];
-		gI_TakeoffTick[client] = gI_TickCount[client];
-		gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
-		gB_Jumped[client] = false;
-		gB_HitPerf[client] = false;
 		gB_TakeoffFromLadder[client] = true;
-		GetEntPropVector(client, Prop_Send, "m_vecLadderNormal", gF_TakeoffLadderNormal[client]);
-		Call_OnChangeMovetype(client, MOVETYPE_LADDER, MOVETYPE_WALK);
+		RecordLadderTakeoff(client);
+		gMT_ReportedMovetype[client] = MOVETYPE_LADDER;
+		Call_OnChangeMovetype(client, MOVETYPE_WALK);
 	}
 	Action result = UpdateMoveData(pThis, client, Call_OnLadderMovePost);
 	if (result != Plugin_Continue)
@@ -245,6 +235,22 @@ public MRESReturn DHooks_OnLadderMove_Post(Address pThis, DHookReturn hReturn)
 	{
 		return MRES_Ignored;
 	}
+}
+
+// Leaving a ladder onto the floor isn't a takeoff. A jump from there is recorded by OnJump.
+static void RecordLadderTakeoff(int client)
+{
+	if (Movement_GetOnGround(client))
+	{
+		return;
+	}
+	gF_TakeoffVelocity[client] = gF_PostLadderMoveVelocity[client];
+	gF_TakeoffOrigin[client] = gF_PostLadderMoveOrigin[client];
+	gI_TakeoffTick[client] = gI_TickCount[client];
+	gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
+	gB_Jumped[client] = false;
+	gB_HitPerf[client] = false;
+	GetEntPropVector(client, Prop_Send, "m_vecLadderNormal", gF_TakeoffLadderNormal[client]);
 }
 
 public MRESReturn DHooks_OnFullLadderMove_Pre(Address pThis)
@@ -312,15 +318,16 @@ public MRESReturn DHooks_OnJump_Post(Address pThis, DHookParam hParams)
 	{
 		return MRES_Ignored;
 	}
-	// We need to update LadderMove velocity again in case of jumping.
-	GameMove_GetVelocity(pThis, gF_PostLadderMoveVelocity[client]);
-
 	// Current origin because the player hasn't moved yet.
 	gF_TakeoffOrigin[client] = gF_Origin[client];
 	gF_TakeoffVelocity[client] = gF_Velocity[client];
 	gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
 	gI_TakeoffTick[client] = gI_TickCount[client];
-	if (!gB_TakeoffFromLadder[client])
+	if (gB_TakeoffFromLadder[client])
+	{
+		GetEntPropVector(client, Prop_Send, "m_vecLadderNormal", gF_TakeoffLadderNormal[client]);
+	}
+	else
 	{
 		gF_TakeoffLadderNormal[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
 	}
@@ -550,13 +557,8 @@ public MRESReturn DHooks_OnCategorizePosition_Post(Address pThis)
 			{
 				gF_TakeoffVelocity[client] = gF_PostWalkMoveVelocity[client];
 			}
-			else if (hadLadderMoveType)
-			{
-				gF_TakeoffVelocity[client] = gF_PostLadderMoveVelocity[client];
-			}
 			else
 			{
-				// Can run before this tick's LadderMove, where gF_PostLadderMoveVelocity is still last tick's.
 				gF_TakeoffVelocity[client] = gF_Velocity[client];
 			}
 			gI_TakeoffTick[client] = gI_TickCount[client];
