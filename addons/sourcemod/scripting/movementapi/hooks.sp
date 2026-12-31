@@ -200,13 +200,7 @@ public MRESReturn DHooks_OnLadderMove_Post(Address pThis, DHookReturn hReturn)
 	// The current movetype here is still ladder, but it will change right after this function call.
 	if (!returnValue && Movement_GetMovetype(client) == MOVETYPE_LADDER)
 	{
-		gF_TakeoffVelocity[client] = gF_PostLadderMoveVelocity[client];
-		gF_TakeoffOrigin[client] = gF_PostLadderMoveOrigin[client];
-		gI_TakeoffTick[client] = gI_TickCount[client];
-		gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
-		gB_Jumped[client] = false;
-		gB_HitPerf[client] = false;
-		GetEntPropVector(client, Prop_Send, "m_vecLadderNormal", gF_TakeoffLadderNormal[client]);
+		RecordLadderTakeoff(client);
 		Call_OnChangeMovetype(client, MOVETYPE_LADDER, MOVETYPE_WALK);
 	}
 	else if (returnValue && gMT_OldMovetype[client] != MOVETYPE_LADDER)
@@ -226,14 +220,8 @@ public MRESReturn DHooks_OnLadderMove_Post(Address pThis, DHookReturn hReturn)
 		&& Movement_GetMovetype(client) == MOVETYPE_WALK)
 	{
 		// Jumping away from the ladder.
-		gF_TakeoffVelocity[client] = gF_PostLadderMoveVelocity[client];
-		gF_TakeoffOrigin[client] = gF_PostLadderMoveOrigin[client];
-		gI_TakeoffTick[client] = gI_TickCount[client];
-		gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
-		gB_Jumped[client] = false;
-		gB_HitPerf[client] = false;
 		gB_TakeoffFromLadder[client] = true;
-		GetEntPropVector(client, Prop_Send, "m_vecLadderNormal", gF_TakeoffLadderNormal[client]);
+		RecordLadderTakeoff(client);
 		Call_OnChangeMovetype(client, MOVETYPE_LADDER, MOVETYPE_WALK);
 	}
 	Action result = UpdateMoveData(pThis, client, Call_OnLadderMovePost);
@@ -245,6 +233,22 @@ public MRESReturn DHooks_OnLadderMove_Post(Address pThis, DHookReturn hReturn)
 	{
 		return MRES_Ignored;
 	}
+}
+
+// Leaving a ladder onto the floor isn't a takeoff. A jump from there is recorded by OnJump.
+static void RecordLadderTakeoff(int client)
+{
+	if (Movement_GetOnGround(client))
+	{
+		return;
+	}
+	gF_TakeoffVelocity[client] = gF_PostLadderMoveVelocity[client];
+	gF_TakeoffOrigin[client] = gF_PostLadderMoveOrigin[client];
+	gI_TakeoffTick[client] = gI_TickCount[client];
+	gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
+	gB_Jumped[client] = false;
+	gB_HitPerf[client] = false;
+	GetEntPropVector(client, Prop_Send, "m_vecLadderNormal", gF_TakeoffLadderNormal[client]);
 }
 
 public MRESReturn DHooks_OnFullLadderMove_Pre(Address pThis)
@@ -317,7 +321,11 @@ public MRESReturn DHooks_OnJump_Post(Address pThis, DHookParam hParams)
 	gF_TakeoffVelocity[client] = gF_Velocity[client];
 	gI_TakeoffCmdNum[client] = gI_Cmdnum[client];
 	gI_TakeoffTick[client] = gI_TickCount[client];
-	if (!gB_TakeoffFromLadder[client])
+	if (gB_TakeoffFromLadder[client])
+	{
+		GetEntPropVector(client, Prop_Send, "m_vecLadderNormal", gF_TakeoffLadderNormal[client]);
+	}
+	else
 	{
 		gF_TakeoffLadderNormal[client] = view_as<float>( { 0.0, 0.0, 0.0 } );
 	}
